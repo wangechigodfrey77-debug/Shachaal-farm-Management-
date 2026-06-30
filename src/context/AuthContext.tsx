@@ -19,6 +19,7 @@ interface AuthContextType {
   user: FirebaseUser | null;
   profile: UserProfile | null;
   loading: boolean;
+  profileLoaded: boolean;
   error: string | null;
   signIn: () => Promise<void>;
   logOut: () => Promise<void>;
@@ -30,25 +31,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
+      setProfileLoaded(false);
       if (firebaseUser) {
         try {
           const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
           if (userDoc.exists()) {
             const data = userDoc.data() as UserProfile;
-            // Ensure the specific email is always executive if they log in
-            if (firebaseUser.email === 'godiimwas@gmail.com' && data.role !== 'executive') {
-              await updateDoc(doc(db, 'users', firebaseUser.uid), { role: 'executive' });
-              setProfile({ ...data, role: 'executive' });
+            // Ensure the specific email is always System Admin if they log in
+            if (firebaseUser.email === 'gmaurice101@gmail.com' && data.role !== 'System Admin') {
+              await updateDoc(doc(db, 'users', firebaseUser.uid), { role: 'System Admin' });
+              setProfile({ ...data, role: 'System Admin' });
             } else {
               setProfile(data);
             }
           } else {
-            const role: UserRole = firebaseUser.email === 'godiimwas@gmail.com' ? 'executive' : 'manager';
+            const role: UserRole = firebaseUser.email === 'gmaurice101@gmail.com' ? 'System Admin' : 'Farm Manager';
             const newProfile: UserProfile = {
               uid: firebaseUser.uid,
               email: firebaseUser.email || '',
@@ -62,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             });
             setProfile(newProfile);
           }
+          setProfileLoaded(true);
         } catch (err) {
           console.error("Error fetching profile:", err);
           setError("Failed to fetch user profile.");
@@ -95,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logOut = () => signOut(auth);
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, error, signIn, logOut }}>
+    <AuthContext.Provider value={{ user, profile, loading, profileLoaded, error, signIn, logOut }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,4 +1,4 @@
-export type UserRole = 'manager' | 'executive' | 'worker' | 'IT';
+export type UserRole = 'Farm Manager' | 'Executive' | 'Worker' | 'System Admin';
 
 export interface UserProfile {
   uid: string;

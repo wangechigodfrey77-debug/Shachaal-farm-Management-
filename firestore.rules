@@ -16,23 +16,27 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isSignedIn() && getUserData(request.auth.uid).role == role;
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData(request.auth.uid).role == role;
     }
 
-    function isManager() {
-      return hasRole('manager');
+    function isFarmManager() {
+      return hasRole('Farm Manager');
     }
 
     function isExecutive() {
-      return hasRole('executive');
+      return hasRole('Executive');
     }
 
     function isWorker() {
-      return hasRole('worker');
+      return hasRole('Worker');
     }
 
-    function isIT() {
-      return hasRole('IT');
+    function isSystemAdmin() {
+      return hasRole('System Admin');
+    }
+
+    function hasGlobalAccess() {
+      return isExecutive() || isSystemAdmin() || request.auth.token.email == 'gmaurice101@gmail.com';
     }
 
     function isValidId(id) {
@@ -43,16 +47,18 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && request.auth.uid == userId;
-      allow update: if isSignedIn() && request.auth.uid == userId && 
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
-      // Executives can promote/demote or view all users (in reality, role changes should be server-side, but keeping it simple for now)
-      allow write: if isExecutive();
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])) ||
+        hasGlobalAccess()
+      );
+      allow write: if hasGlobalAccess();
     }
 
     // --- Cows ---
     match /cows/{cowId} {
       allow read: if isSignedIn();
-      allow create, update, delete: if isManager() || isExecutive();
+      allow create, update: if isFarmManager() || hasGlobalAccess();
+      allow delete: if isExecutive() || hasGlobalAccess() || request.auth.token.email == 'gmaurice101@gmail.com';
     }
 
     // --- Cow Records ---
@@ -70,7 +76,7 @@ service cloud.firestore {
     }
     match /notifications/{notificationId} {
         allow read: if isSignedIn();
-        allow write: if isExecutive();
+        allow write: if hasGlobalAccess();
     }
 
     match /vaccination_records/{recordId} {
@@ -80,67 +86,67 @@ service cloud.firestore {
     // --- Production: Livestock ---
     match /production_livestock/{entryId} {
       allow read: if isSignedIn();
-      allow create, update: if (isManager() || isWorker() || isExecutive()) && 
+      allow create, update: if (isFarmManager() || isWorker() || hasGlobalAccess()) && 
         request.resource.data.keys().hasAll(['date', 'cowId', 'milkVolume', 'feedConsumed']) &&
         request.resource.data.milkVolume is number &&
         request.resource.data.feedConsumed is number;
-      allow delete: if isManager() || isExecutive();
+      allow delete: if isFarmManager() || hasGlobalAccess();
     }
 
     // --- Production: Poultry ---
     match /production_poultry/{entryId} {
       allow read: if isSignedIn();
-      allow create, update: if (isManager() || isWorker() || isExecutive()) && 
+      allow create, update: if (isFarmManager() || isWorker() || hasGlobalAccess()) && 
         request.resource.data.keys().hasAll(['date', 'eggCount', 'feedConsumed']) &&
         request.resource.data.eggCount is int &&
         request.resource.data.feedConsumed is number;
-      allow delete: if isManager() || isExecutive();
+      allow delete: if isFarmManager() || hasGlobalAccess();
     }
 
     // --- Crop Cycles ---
     match /crop_cycles/{cropId} {
       allow read: if isSignedIn();
-      allow write: if isManager() || isExecutive();
+      allow write: if isFarmManager() || hasGlobalAccess();
     }
 
     // --- Sales ---
     match /sales/{saleId} {
-      allow read: if isManager() || isExecutive();
-      allow write: if isManager() || isExecutive();
+      allow read: if isFarmManager() || hasGlobalAccess();
+      allow write: if isFarmManager() || hasGlobalAccess();
     }
 
     // --- Expenses ---
     match /expenses/{expenseId} {
-      allow read: if isManager() || isExecutive();
-      allow create: if isManager() || isExecutive();
-      allow update, delete: if isExecutive();
+      allow read: if isFarmManager() || hasGlobalAccess();
+      allow create: if isFarmManager() || hasGlobalAccess();
+      allow update, delete: if hasGlobalAccess();
     }
 
     // --- Settings ---
     match /settings/global {
       allow read: if isSignedIn();
-      allow write: if isExecutive() || isManager();
+      allow write: if hasGlobalAccess() || isFarmManager();
     }
 
     // --- Equipment ---
     match /equipment/{equipmentId} {
-      allow read: if isManager() || isExecutive() || isWorker();
-      allow write: if isManager() || isExecutive();
+      allow read: if isFarmManager() || hasGlobalAccess() || isWorker();
+      allow write: if isFarmManager() || hasGlobalAccess();
 
       match /service_history/{serviceId} {
-        allow read: if isManager() || isExecutive() || isWorker();
-        allow create: if isManager() || isWorker() || isExecutive();
-        allow update, delete: if isManager() || isExecutive();
+        allow read: if isFarmManager() || hasGlobalAccess() || isWorker();
+        allow create: if isFarmManager() || isWorker() || hasGlobalAccess();
+        allow update, delete: if isFarmManager() || hasGlobalAccess();
       }
     }
 
     // --- Tasks ---
     match /tasks/{taskId} {
       allow read: if isSignedIn();
-      allow create: if isManager() || isExecutive();
-      allow update: if isManager() || isExecutive() || (isWorker() && request.auth.uid == resource.data.assignedToUid && 
+      allow create: if isFarmManager() || hasGlobalAccess();
+      allow update: if isFarmManager() || hasGlobalAccess() || (isWorker() && request.auth.uid == resource.data.assignedToUid && 
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
-      allow delete: if isManager() || isExecutive();
+      allow delete: if isFarmManager() || hasGlobalAccess();
     }
   }
 }

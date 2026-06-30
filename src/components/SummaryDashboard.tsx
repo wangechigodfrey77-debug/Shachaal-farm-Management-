@@ -41,7 +41,7 @@ import FarmTrendsChart from './FarmTrendsChart';
 type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
 export default function SummaryDashboard({ setActiveTab, setLogModal }: { setActiveTab: (tab: string) => void, setLogModal: (modal: any) => void }) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const [sales, setSales] = useState<Sale[]>([]);
   const [livestock, setLivestock] = useState<LivestockEntry[]>([]);
   const [poultry, setPoultry] = useState<PoultryEntry[]>([]);
@@ -54,6 +54,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('daily');
 
   useEffect(() => {
+    if (!user) return;
     const unsubSales = onSnapshot(collection(db, 'sales'), (snapshot) => {
       setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Sale)));
     });
@@ -81,7 +82,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
     fetchWorkers();
 
     return () => { unsubSales(); unsubLivestock(); unsubPoultry(); unsubCows(); unsubCrops(); };
-  }, []);
+  }, [user]);
 
   // Filtering Logic
   const getFilteredSales = () => {

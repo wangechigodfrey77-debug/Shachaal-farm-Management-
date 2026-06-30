@@ -58,8 +58,9 @@ export const exportCowProfileToPDF = (
   const doc = new jsPDF();
   const primaryColor = [10, 160, 50];
 
+  const [r, g, b] = primaryColor;
   // Header
-  doc.setFillColor(...primaryColor);
+  doc.setFillColor(r, g, b);
   doc.rect(0, 0, 210, 30, 'F');
   doc.setFontSize(22);
   doc.setTextColor(255, 255, 255);
@@ -72,14 +73,14 @@ export const exportCowProfileToPDF = (
   doc.setTextColor(100, 100, 100);
   doc.text(`Breed: ${cow.breed || 'N/A'} | Status: ${cow.status}`, 14, 47);
   doc.setLineWidth(0.5);
-  doc.setDrawColor(...primaryColor);
+  doc.setDrawColor(r, g, b);
   doc.line(14, 50, 196, 50);
 
   let startY = 60;
 
   // Last 7 days yield and feed
   doc.setFontSize(14);
-  doc.setTextColor(...primaryColor);
+  doc.setTextColor(r, g, b);
   doc.text("Last 7 Days - Yield & Consumption", 14, startY);
   startY += 5;
 
@@ -99,7 +100,7 @@ export const exportCowProfileToPDF = (
     head: [['Date', 'Milk Yield', 'Feed Consumption']],
     body: yieldTableData,
     startY: startY,
-    headStyles: { fillColor: primaryColor },
+    headStyles: { fillColor: primaryColor as [number, number, number] },
   });
 
   startY = (doc as any).lastAutoTable.finalY + 10;
@@ -126,7 +127,7 @@ export const exportCowProfileToPDF = (
 
   // Insemination & Service Status
   doc.setFontSize(14);
-  doc.setTextColor(...primaryColor);
+  doc.setTextColor(r, g, b);
   doc.text("Insemination & Breeding", 14, startY);
   startY += 5;
   const lastInsem = inseminationRecords[0];
@@ -161,7 +162,7 @@ export const exportCowProfileToPDF = (
     body: vetData,
     startY: startY,
     tableWidth: 90,
-    headStyles: { fillColor: primaryColor },
+    headStyles: { fillColor: primaryColor as [number, number, number] },
   });
   
   autoTable(doc, {
@@ -170,7 +171,7 @@ export const exportCowProfileToPDF = (
     startY: startY,
     margin: { left: 110 },
     tableWidth: 90,
-    headStyles: { fillColor: primaryColor },
+    headStyles: { fillColor: primaryColor as [number, number, number] },
   });
 
   doc.save(`${cow.name}_Profile.pdf`);

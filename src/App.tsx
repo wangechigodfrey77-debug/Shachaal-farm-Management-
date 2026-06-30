@@ -9,9 +9,9 @@ import Login from './components/Login';
 import Layout from './components/Layout';
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, loading, profileLoaded } = useAuth();
 
-  if (loading) {
+  if (loading || (user && !profileLoaded)) {
     return (
       <div className="min-h-screen bg-[#f5f5f0] flex items-center justify-center">
         <div className="space-y-4 text-center">

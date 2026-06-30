@@ -18,7 +18,7 @@ import { Task, UserProfile, OperationType, UserRole } from '../types';
 import { handleFirestoreError } from '../lib/firestoreUtils';
 
 export default function WorkersTab() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [workers, setWorkers] = useState<UserProfile[]>([]);
   const [isAddingTask, setIsAddingTask] = useState(false);
@@ -31,9 +31,10 @@ export default function WorkersTab() {
   // New Worker Form
   const [newWorkerName, setNewWorkerName] = useState('');
   const [newWorkerEmail, setNewWorkerEmail] = useState('');
-  const [newWorkerRole, setNewWorkerRole] = useState<UserRole>('worker');
+  const [newWorkerRole, setNewWorkerRole] = useState<UserRole>('Worker');
 
   useEffect(() => {
+    if (!user) return;
     // Tasks subscription
     const qTasks = query(collection(db, 'tasks'), orderBy('dueDate', 'asc'));
     const unsubTasks = onSnapshot(qTasks, (snapshot) => {
@@ -49,13 +50,22 @@ export default function WorkersTab() {
     fetchWorkers();
 
     return () => unsubTasks();
-  }, []);
+  }, [user]);
 
   const handleUpdateStatus = async (taskId: string, newStatus: Task['status']) => {
     try {
       await updateDoc(doc(db, 'tasks', taskId), { status: newStatus });
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `tasks/${taskId}`);
+    }
+  };
+
+  const handleUpdateRole = async (uid: string, newRole: UserRole) => {
+    try {
+      await updateDoc(doc(db, 'users', uid), { role: newRole });
+      setWorkers(workers.map(w => w.uid === uid ? { ...w, role: newRole } : w));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
     }
   };
 
@@ -119,7 +129,7 @@ export default function WorkersTab() {
           <h2 className="text-2xl font-bold tracking-tight italic font-serif">Staff & Tasks</h2>
           <p className="text-sm text-gray-500">Manage farm operations and personnel productivity.</p>
         </div>
-        {profile?.role === 'executive' && (
+        {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
           <div className="flex gap-2">
             <button 
               onClick={() => setIsAddingWorker(true)}
@@ -207,9 +217,22 @@ export default function WorkersTab() {
                 </div>
                 <div className="flex-1">
                   <div className="text-sm font-bold">{worker.displayName}</div>
-                  <div className="text-[10px] text-gray-400 font-mono uppercase tracking-widest">{worker.role}</div>
+                  {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') ? (
+                    <select
+                      value={worker.role}
+                      onChange={(e) => handleUpdateRole(worker.uid, e.target.value as UserRole)}
+                      className="text-[10px] bg-transparent border-none outline-none font-mono uppercase tracking-widest text-gray-400"
+                    >
+                      <option value="Farm Manager">Farm Manager</option>
+                      <option value="Worker">Worker</option>
+                      <option value="System Admin">System Admin</option>
+                      <option value="Executive">Executive</option>
+                    </select>
+                  ) : (
+                    <div className="text-[10px] text-gray-400 font-mono uppercase tracking-widest">{worker.role}</div>
+                  )}
                 </div>
-                {profile?.role === 'executive' && (
+                {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
                   <button 
                     onClick={() => handleToggleWhitelist(worker.uid, worker.isWhitelisted)}
                     className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
@@ -332,9 +355,10 @@ export default function WorkersTab() {
                     onChange={(e) => setNewWorkerRole(e.target.value as UserRole)}
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="manager">Farm Manager</option>
-                    <option value="worker">Worker</option>
-                    <option value="IT">IT</option>
+                    <option value="Farm Manager">Farm Manager</option>
+                    <option value="Worker">Worker</option>
+                    <option value="System Admin">System Admin</option>
+                    <option value="Executive">Executive</option>
                   </select>
                 </div>
                 <button 

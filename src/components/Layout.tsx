@@ -34,15 +34,15 @@ export default function Layout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['manager', 'executive', 'worker'] },
-    { id: 'metrics', label: 'CEO Metrics', icon: Activity, roles: ['executive'] },
-    { id: 'clients', label: 'Client Ledger', icon: UserRound, roles: ['executive'] },
-    { id: 'production', label: 'Production', icon: Sprout, roles: ['manager', 'executive', 'worker'] },
-    { id: 'sales', label: 'Sales & Revenue', icon: DollarSign, roles: ['manager', 'executive'] },
-    { id: 'equipment', label: 'Equipment', icon: Tractor, roles: ['manager', 'executive', 'worker'] },
-    { id: 'workers', label: 'Staff & Tasks', icon: Users, roles: ['manager', 'executive', 'worker'] },
-    { id: 'cctv', label: 'CCTV Feed', icon: Video, roles: ['manager', 'executive', 'worker'] },
-    { id: 'settings', label: 'Settings', icon: Settings, roles: ['manager', 'executive'] },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['Farm Manager', 'Executive', 'Worker', 'System Admin'] },
+    { id: 'metrics', label: 'CEO Metrics', icon: Activity, roles: ['Executive', 'System Admin'] },
+    { id: 'clients', label: 'Client Ledger', icon: UserRound, roles: ['Executive', 'System Admin'] },
+    { id: 'production', label: 'Production', icon: Sprout, roles: ['Farm Manager', 'Executive', 'Worker', 'System Admin'] },
+    { id: 'sales', label: 'Sales & Revenue', icon: DollarSign, roles: ['Farm Manager', 'Executive', 'System Admin'] },
+    { id: 'equipment', label: 'Equipment', icon: Tractor, roles: ['Farm Manager', 'Executive', 'Worker', 'System Admin'] },
+    { id: 'workers', label: 'Staff & Tasks', icon: Users, roles: ['Farm Manager', 'Executive', 'System Admin'] },
+    { id: 'cctv', label: 'CCTV Feed', icon: Video, roles: ['Farm Manager', 'Executive', 'System Admin'] },
+    { id: 'settings', label: 'Settings', icon: Settings, roles: ['Farm Manager', 'Executive', 'System Admin'] },
   ];
 
   const allowedMenuItems = menuItems.filter(item => profile && item.roles.includes(profile.role));
