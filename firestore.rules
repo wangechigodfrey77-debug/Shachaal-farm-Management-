@@ -36,7 +36,7 @@ service cloud.firestore {
     }
 
     function hasGlobalAccess() {
-      return isExecutive() || isSystemAdmin() || request.auth.token.email == 'gmaurice101@gmail.com';
+      return isExecutive() || isSystemAdmin() || (request.auth != null && request.auth.token != null && 'email' in request.auth.token && request.auth.token.email == 'gmaurice101@gmail.com');
     }
 
     function isValidId(id) {
@@ -80,6 +80,12 @@ service cloud.firestore {
     }
 
     match /vaccination_records/{recordId} {
+        allow read, create, update, delete: if isSignedIn();
+    }
+    match /calf_records/{recordId} {
+        allow read, create, update, delete: if isSignedIn();
+    }
+    match /calf_milk_records/{recordId} {
         allow read, create, update, delete: if isSignedIn();
     }
 

@@ -59,7 +59,9 @@ export default function SalesTab() {
     const qty = parseFloat(quantity);
     if (isNaN(qty)) return;
 
-    if (productType === 'Milk') {
+    if (['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(productType)) {
+      setTotalPrice('0');
+    } else if (productType === 'Milk') {
       setTotalPrice((qty * settings.milkPricePerLitre).toFixed(2));
     } else if (productType === 'Eggs') {
       setTotalPrice((qty * settings.eggPricePerUnit).toFixed(2));
@@ -78,10 +80,14 @@ export default function SalesTab() {
     e.preventDefault();
     if (!profile) return;
     try {
+      let finalCustomer = customer;
+      if (['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(productType)) {
+        finalCustomer = 'Farm Operations';
+      }
       await addDoc(collection(db, 'sales'), {
         date: new Date().toISOString(),
         productType,
-        customer,
+        customer: finalCustomer,
         customerPhone,
         quantity: parseFloat(quantity),
         totalPrice: parseFloat(totalPrice),
@@ -341,7 +347,7 @@ export default function SalesTab() {
                 </button>
               </div>
               
-              <form onSubmit={handleAddSale} className="p-8 space-y-5">
+                            <form onSubmit={handleAddSale} className="p-8 space-y-5">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2">
                     <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 focus-within:text-blue-600 transition-colors">Product Type</label>
@@ -355,29 +361,37 @@ export default function SalesTab() {
                       <option>Water</option>
                       <option>Crops</option>
                       <option>Livestock</option>
+                      <option value="Used Calf Milk">Used Calf Milk</option>
+                      <option value="Milk (Staff)">Milk (Staff)</option>
+                      <option value="Milk (Household)">Milk (Household)</option>
+                      <option value="Milk (Spillage/Wastage)">Milk (Spillage/Wastage)</option>
                     </select>
                   </div>
-                  <div className="col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Customer Name</label>
-                    <input 
-                      type="text" 
-                      required
-                      value={customer}
-                      onChange={(e) => setCustomer(e.target.value)}
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-sans text-sm outline-none focus:ring-2 focus:ring-blue-500" 
-                      placeholder="e.g. Local Dairy Co."
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Customer Phone (for SMS Billing)</label>
-                    <input 
-                      type="tel" 
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-sans text-sm outline-none focus:ring-2 focus:ring-blue-500 font-mono" 
-                      placeholder="e.g. 254700000000"
-                    />
-                  </div>
+                  {!['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(productType) && (
+                    <>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Customer Name</label>
+                        <input 
+                          type="text" 
+                          required
+                          value={customer}
+                          onChange={(e) => setCustomer(e.target.value)}
+                          className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-sans text-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                          placeholder="e.g. Local Dairy Co."
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Customer Phone (for SMS Billing)</label>
+                        <input 
+                          type="tel" 
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-sans text-sm outline-none focus:ring-2 focus:ring-blue-500 font-mono" 
+                          placeholder="e.g. 254700000000"
+                        />
+                      </div>
+                    </>
+                  )}
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Quantity</label>
                     <input 
@@ -390,37 +404,41 @@ export default function SalesTab() {
                       placeholder="Units"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Total Revenue (KSh)</label>
-                    <input 
-                      type="number" 
-                      required
-                      step="0.01"
-                      value={totalPrice}
-                      onChange={(e) => setTotalPrice(e.target.value)}
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-mono text-sm outline-none focus:ring-2 focus:ring-blue-500" 
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Payment Status</label>
-                    <div className="flex gap-4">
-                      {['paid', 'outstanding'].map((status) => (
-                        <button
-                          key={status}
-                          type="button"
-                          onClick={() => setPaymentStatus(status as any)}
-                          className={`flex-1 py-3 rounded-xl border text-xs font-bold uppercase tracking-widest transition-all ${
-                            paymentStatus === status 
-                              ? 'bg-blue-50 border-blue-600 text-blue-700 ring-2 ring-blue-50' 
-                              : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'
-                          }`}
-                        >
-                          {status}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  {!['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(productType) && (
+                    <>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Total Revenue (KSh)</label>
+                        <input 
+                          type="number" 
+                          required
+                          step="0.01"
+                          value={totalPrice}
+                          onChange={(e) => setTotalPrice(e.target.value)}
+                          className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-mono text-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                          placeholder="0.00"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Payment Status</label>
+                        <div className="flex gap-4">
+                          {['paid', 'outstanding'].map((status) => (
+                            <button
+                              key={status}
+                              type="button"
+                              onClick={() => setPaymentStatus(status)}
+                              className={`flex-1 py-3 rounded-xl border text-xs font-bold uppercase tracking-widest transition-all ${
+                                paymentStatus === status
+                                  ? 'bg-blue-50 border-blue-600 text-blue-700 ring-2 ring-blue-50'
+                                  : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50'
+                              }`}
+                            >
+                              {status}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <button 
                   type="submit"

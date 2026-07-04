@@ -32,7 +32,7 @@ import { collection, query, onSnapshot, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Sale, LivestockEntry, PoultryEntry, Cow, CropCycle, UserProfile } from '../types';
 import { isAfter, subDays, isSameDay } from 'date-fns';
-import { exportToCSV, exportToPDF } from '../lib/export';
+import { exportToCSV, exportToPDF, exportCompleteLivestockReportToPDF } from '../lib/export';
 import DivisionSummary from './DivisionSummary';
 import CowList from './CowList';
 import CowDetail from './CowDetail';
@@ -57,26 +57,26 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
     if (!user) return;
     const unsubSales = onSnapshot(collection(db, 'sales'), (snapshot) => {
       setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Sale)));
-    });
+    }, (error) => console.error('Snapshot error (dashboard):', error));
 
-    const unsubLivestock = onSnapshot(collection(db, 'production_livestock'), (snapshot) => {
+    const unsubLivestock = onSnapshot(collection(db, 'production_livestock'),  (snapshot) => {
       setLivestock(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LivestockEntry)));
-    });
+    }, (error) => console.error('Snapshot error (dashboard):', error));
 
-    const unsubPoultry = onSnapshot(collection(db, 'production_poultry'), (snapshot) => {
+    const unsubPoultry = onSnapshot(collection(db, 'production_poultry'),  (snapshot) => {
       setPoultry(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PoultryEntry)));
-    });
+    }, (error) => console.error('Snapshot error (dashboard):', error));
 
-    const unsubCows = onSnapshot(collection(db, 'cows'), (snapshot) => {
+    const unsubCows = onSnapshot(collection(db, 'cows'),  (snapshot) => {
       setCows(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cow)));
-    });
+    }, (error) => console.error('Snapshot error (dashboard):', error));
 
-    const unsubCrops = onSnapshot(collection(db, 'crop_cycles'), (snapshot) => {
+    const unsubCrops = onSnapshot(collection(db, 'crop_cycles'),  (snapshot) => {
       setCrops(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CropCycle)));
-    });
+    }, (error) => console.error('Snapshot error (dashboard):', error));
 
     const fetchWorkers = async () => {
-      const q = await getDocs(collection(db, 'users'));
+      const q = await getDocs(collection(db, 'users')).catch(e => { console.error('fetchWorkers error:', e); return { size: 0 }; });
       setWorkerCount(q.size);
     };
     fetchWorkers();
@@ -121,6 +121,14 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
       }
     };
 
+    if (type === 'Livestock' && format === 'pdf') {
+      const managerName = profile?.displayName || user?.email || 'Farm Manager';
+      const dateString = new Date().toLocaleDateString();
+      const filteredLivestock = livestock.filter(l => isWithinPeriod(l.date));
+      exportCompleteLivestockReportToPDF(cows, filteredLivestock, managerName, dateString);
+      return;
+    }
+
     if (type === 'Livestock' || type === 'Detailed') {
       data = [...data, ...livestock.filter(l => isWithinPeriod(l.date)).map(l => ({ Type: 'Livestock', Date: l.date, Milk: l.milkVolume, Feed: l.feedConsumed }))];
     }
@@ -140,9 +148,13 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
 
   // Daily Yield Aggregation
   const today = new Date();
-  const dailyMilk = (livestock || [])
+  const grossMilk = (livestock || [])
     .filter(l => isSameDay(new Date(l.date), today))
     .reduce((acc, l) => acc + l.milkVolume, 0);
+  const milkUsed = (sales || [])
+    .filter(s => isSameDay(new Date(s.date), today) && ['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(s.productType))
+    .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
+  const dailyMilk = grossMilk - milkUsed;
   const dailyEggs = (poultry || [])
     .filter(p => isSameDay(new Date(p.date), today))
     .reduce((acc, p) => acc + p.eggCount, 0);

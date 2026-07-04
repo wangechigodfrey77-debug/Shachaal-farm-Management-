@@ -3,6 +3,69 @@ import autoTable from 'jspdf-autotable';
 import { Cow, CowMilkRecord, CowFeedRecord, InseminationRecord, VetRecord, VaccinationRecord } from '../types';
 import { differenceInWeeks } from 'date-fns';
 
+export const exportCompleteLivestockReportToPDF = (
+  cows: Cow[],
+  livestockRecords: any[],
+  farmManagerName: string,
+  dateString: string
+) => {
+  const doc = new jsPDF();
+  const primaryColor = [10, 160, 50];
+  const [r, g, b] = primaryColor;
+
+  // Header
+  doc.setFillColor(r, g, b);
+  doc.rect(0, 0, 210, 35, 'F');
+  doc.setFontSize(22);
+  doc.setTextColor(255, 255, 255);
+  doc.text("Shachaal Farm", 14, 18);
+  
+  doc.setFontSize(12);
+  doc.text(`Complete Livestock Report`, 14, 28);
+
+  doc.setTextColor(50, 50, 50);
+  doc.setFontSize(11);
+  doc.text(`Farm Manager / Recorded By: ${farmManagerName}`, 14, 45);
+  doc.text(`Date: ${dateString}`, 14, 52);
+  
+  doc.setLineWidth(0.5);
+  doc.setDrawColor(r, g, b);
+  doc.line(14, 55, 196, 55);
+
+  let startY = 65;
+
+  let totalMilk = 0;
+  let totalFeed = 0;
+
+  const tableData = cows.map(cow => {
+    // For this specific date/period, calculate milk and feed.
+    // We assume livestockRecords are already filtered for the intended period.
+    const cowRecords = livestockRecords.filter(l => l.cowId === cow.id);
+    const cowMilk = cowRecords.reduce((acc, curr) => acc + (curr.milkVolume || 0), 0);
+    const cowFeed = cowRecords.reduce((acc, curr) => acc + (curr.feedConsumed || 0), 0);
+    
+    totalMilk += cowMilk;
+    totalFeed += cowFeed;
+
+    return [
+      cow.name || 'Unknown',
+      cow.tagNumber || 'N/A',
+      `${cowMilk.toFixed(1)} L`,
+      `${cowFeed.toFixed(1)} Kg`
+    ];
+  });
+
+  autoTable(doc, {
+    head: [['Cow Name', 'Tag Number', 'Total Milk Yield', 'Total Feed Consumed']],
+    body: tableData,
+    startY: startY,
+    headStyles: { fillColor: primaryColor as [number, number, number] },
+    foot: [['TOTAL', '', `${totalMilk.toFixed(1)} L`, `${totalFeed.toFixed(1)} Kg`]],
+    footStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' }
+  });
+
+  doc.save(`Complete_Livestock_Report_${dateString.replace(/\//g, '-')}.pdf`);
+};
 export const exportToCSV = (data: any[], filename: string) => {
   const headers = Object.keys(data[0]).join(',');
   const rows = data.map(obj => Object.values(obj).join(',')).join('\n');

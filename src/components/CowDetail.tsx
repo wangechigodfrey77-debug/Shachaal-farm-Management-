@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Cow, CowMilkRecord, CowFeedRecord, InseminationRecord, VetRecord, VaccinationRecord } from '../types';
+import { Cow, CowMilkRecord, CowFeedRecord, InseminationRecord, VetRecord, VaccinationRecord, CalfRecord } from '../types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { collection, addDoc, updateDoc, doc, query, where, orderBy, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { Pencil, Save, X, Download } from 'lucide-react';
 import { exportCowProfileToPDF } from '../lib/export';
+import CalfDetail from './CalfDetail';
 
 interface CowDetailProps {
   cow: Cow;
@@ -14,8 +15,9 @@ interface CowDetailProps {
 
 export default function CowDetail({ cow, onBack }: CowDetailProps) {
   const { profile } = useAuth();
-  const [activeTab, setActiveTab] = useState<'production' | 'vet'>('production');
+  const [activeTab, setActiveTab] = useState<'production' | 'vet' | 'calf'>('production');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedCalf, setSelectedCalf] = useState<CalfRecord | null>(null);
   
   // ... (existing state for logs) ...
   const [milkVolume, setMilkVolume] = useState('');
@@ -26,6 +28,7 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
   const [inseminationRecords, setInseminationRecords] = useState<InseminationRecord[]>([]);
   const [vetRecords, setVetRecords] = useState<VetRecord[]>([]);
   const [vaccinationRecords, setVaccinationRecords] = useState<VaccinationRecord[]>([]);
+  const [calfRecords, setCalfRecords] = useState<CalfRecord[]>([]);
 
   // Add state for editing forms
   const [editData, setEditData] = useState<any>({});
@@ -37,14 +40,20 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
     const qInsem = query(collection(db, 'insemination_records'), where('cowId', '==', cow.id), orderBy('dateServed', 'desc'));
     const qVet = query(collection(db, 'vet_records'), where('cowId', '==', cow.id), orderBy('date', 'desc'));
     const qVaccine = query(collection(db, 'vaccination_records'), where('cowId', '==', cow.id), orderBy('date', 'desc'));
+    const qCalf = query(collection(db, 'calf_records'), where('motherId', '==', cow.id));
 
-    const unsubMilk = onSnapshot(qMilk, snapshot => setMilkRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as CowMilkRecord))));
-    const unsubFeed = onSnapshot(qFeed, snapshot => setFeedRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as CowFeedRecord))));
-    const unsubInsem = onSnapshot(qInsem, snapshot => setInseminationRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as InseminationRecord))));
-    const unsubVet = onSnapshot(qVet, snapshot => setVetRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as VetRecord))));
-    const unsubVaccine = onSnapshot(qVaccine, snapshot => setVaccinationRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as VaccinationRecord))));
+    const unsubMilk = onSnapshot(qMilk, (snapshot) => setMilkRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as CowMilkRecord))), (error) => console.error('Snapshot error (cow milk):', error));
+    const unsubFeed = onSnapshot(qFeed, (snapshot) => setFeedRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as CowFeedRecord))), (error) => console.error('Snapshot error (cow feed):', error));
+    const unsubInsem = onSnapshot(qInsem, (snapshot) => setInseminationRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as InseminationRecord))), (error) => console.error('Snapshot error (cow insem):', error));
+    const unsubVet = onSnapshot(qVet, (snapshot) => setVetRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as VetRecord))), (error) => console.error('Snapshot error (cow vet):', error));
+    const unsubVaccine = onSnapshot(qVaccine, (snapshot) => setVaccinationRecords(snapshot.docs.map(d => ({id: d.id, ...d.data()} as VaccinationRecord))), (error) => console.error('Snapshot error (cow vaccine):', error));
+    const unsubCalf = onSnapshot(qCalf, snapshot => {
+      const records = snapshot.docs.map(d => ({id: d.id, ...d.data()} as CalfRecord));
+      records.sort((a, b) => new Date(b.dateOfBirth).getTime() - new Date(a.dateOfBirth).getTime());
+      setCalfRecords(records);
+    });
 
-    return () => { unsubMilk(); unsubFeed(); unsubInsem(); unsubVet(); unsubVaccine(); };
+    return () => { unsubMilk(); unsubFeed(); unsubInsem(); unsubVet(); unsubVaccine(); unsubCalf(); };
   }, [cow.id]);
 
   const handleUpdate = async (collectionName: string, id: string, data: any) => {
@@ -89,6 +98,46 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
     setEditData({});
   };
 
+  const handleLogCalf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    await addDoc(collection(db, 'calf_records'), {
+      motherId: cow.id,
+      dateOfBirth: editData.dateOfBirth || new Date().toISOString(),
+      gender: editData.gender || 'Unknown',
+      sire: editData.sire || 'Unknown',
+      birthWeight: parseFloat(editData.birthWeight) || 0,
+      status: 'Calf',
+      createdAt: serverTimestamp()
+    });
+    setEditData({});
+  };
+
+  const handleTransitionCalf = async (calfId: string, transitionTo: string) => {
+    // Determine the type: Heifer/Bull or Cow
+    await updateDoc(doc(db, 'calf_records', calfId), {
+      status: 'Transitioned',
+      transitionDate: new Date().toISOString()
+    });
+    
+    // Create new cow entry
+    const calf = calfRecords.find(c => c.id === calfId);
+    if (calf) {
+      await addDoc(collection(db, 'cows'), {
+        name: `Calf of ${cow.name}`,
+        tagNumber: `C-${calfId.slice(0, 4).toUpperCase()}`,
+        breed: cow.breed || 'Unknown',
+        status: 'active',
+        calfSex: calf.gender,
+        createdAt: serverTimestamp()
+      });
+    }
+  };
+
+  if (selectedCalf) {
+    return <CalfDetail calf={selectedCalf} onBack={() => setSelectedCalf(null)} />;
+  }
+
   return (
     <div className="space-y-6 p-6 bg-white rounded-3xl shadow-sm border border-gray-100">
       <button onClick={onBack} className="text-sm text-gray-500 hover:text-gray-900 mb-4">&larr; Back</button>
@@ -101,6 +150,7 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
         <div className="flex bg-gray-100 p-1 rounded-lg">
             <button onClick={() => setActiveTab('production')} className={`px-4 py-2 rounded-lg ${activeTab === 'production' ? 'bg-white shadow' : ''}`}>Production</button>
             <button onClick={() => setActiveTab('vet')} className={`px-4 py-2 rounded-lg ${activeTab === 'vet' ? 'bg-white shadow' : ''}`}>Veterinary</button>
+            <button onClick={() => setActiveTab('calf')} className={`px-4 py-2 rounded-lg ${activeTab === 'calf' ? 'bg-white shadow' : ''}`}>Calf</button>
         </div>
       </div>
 
@@ -239,6 +289,80 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
             </tbody>
         </table>
       </div>
+      )}
+
+      {activeTab === 'calf' && (
+        <div className="space-y-6">
+          <h3 className="font-bold">Log New Calf</h3>
+          <form onSubmit={handleLogCalf} className="flex flex-wrap gap-2">
+            <input type="date" onChange={e => setEditData({...editData, dateOfBirth: e.target.value})} className="border rounded p-2 text-sm" required />
+            <select onChange={e => setEditData({...editData, gender: e.target.value})} className="border rounded p-2 text-sm" required>
+              <option value="">Select Gender</option>
+              <option value="Female">Female (Heifer)</option>
+              <option value="Male">Male (Bull)</option>
+            </select>
+            <input type="text" onChange={e => setEditData({...editData, sire: e.target.value})} className="border rounded p-2 text-sm" placeholder="Sire (Bull) Name/Tag" />
+            <input type="number" step="0.1" onChange={e => setEditData({...editData, birthWeight: e.target.value})} className="border rounded p-2 text-sm w-32" placeholder="Birth Wt (kg)" />
+            <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-bold">Add Calf</button>
+          </form>
+
+          <h3 className="font-bold mt-8">Calf History</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="p-2 text-left">Date of Birth</th>
+                  <th className="p-2 text-left">Gender</th>
+                  <th className="p-2 text-left">Sire</th>
+                  <th className="p-2 text-right">Birth Wt.</th>
+                  <th className="p-2 text-left">Status</th>
+                  <th className="p-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {calfRecords.map(r => (
+                  <tr key={r.id} className="border-b">
+                    <td className="p-2">{new Date(r.dateOfBirth).toLocaleDateString()}</td>
+                    <td className="p-2">{r.gender}</td>
+                    <td className="p-2">{r.sire}</td>
+                    <td className="p-2 text-right">{r.birthWeight} kg</td>
+                    <td className="p-2">
+                      <span className={`px-2 py-1 rounded-full text-xs font-bold ${
+                        r.status === 'Calf' ? 'bg-yellow-100 text-yellow-800' :
+                        r.status === 'Weaned' ? 'bg-blue-100 text-blue-800' :
+                        r.status === 'Transitioned' ? 'bg-green-100 text-green-800' :
+                        'bg-gray-100 text-gray-800'
+                      }`}>
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="p-2 text-right">
+                      <button 
+                        onClick={() => setSelectedCalf(r)} 
+                        className="text-xs bg-indigo-50 text-indigo-600 px-2 py-1 rounded hover:bg-indigo-100 font-medium"
+                      >
+                        View Profile
+                      </button>
+                      {r.status !== 'Transitioned' && (
+                        <button 
+                          onClick={() => handleTransitionCalf(r.id, r.gender === 'Female' ? 'Cow' : 'Bull')} 
+                          className="text-xs bg-green-50 text-green-600 px-2 py-1 rounded hover:bg-green-100 font-medium ml-2"
+                        >
+                          Transition to {r.gender === 'Female' ? 'Cow' : 'Adult'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {calfRecords.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-4 text-center text-gray-500">No calf records found.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

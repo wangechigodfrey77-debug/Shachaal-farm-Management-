@@ -67,11 +67,16 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
   const [cows, setCows] = useState<Cow[]>([]);
   const [recentPoultry, setRecentPoultry] = useState<PoultryEntry[]>([]);
   const [recentCrops, setRecentCrops] = useState<CropCycle[]>([]);
+  const [sales, setSales] = useState<any[]>([]);
 
   // Daily totals
-  const dailyMilkProduced = recentLivestock
+  const grossMilkProduced = recentLivestock
     .filter(l => isSameDay(new Date(l.date), new Date()))
     .reduce((sum, l) => sum + l.milkVolume, 0);
+  const milkUsed = sales
+    .filter(s => isSameDay(new Date(s.date), new Date()) && ['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(s.productType))
+    .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
+  const dailyMilkProduced = grossMilkProduced - milkUsed;
   
   const dailyEggsCollected = recentPoultry
     .filter(p => isSameDay(new Date(p.date), new Date()))
@@ -102,6 +107,7 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
     const qCows = query(collection(db, 'cows'), orderBy('createdAt', 'desc'));
     const qPoultry = query(collection(db, 'production_poultry'), orderBy('date', 'desc'), limit(5));
     const qCrops = query(collection(db, 'crop_cycles'), orderBy('plantingDate', 'desc'), limit(10));
+    const qSales = query(collection(db, 'sales'), orderBy('date', 'desc'), limit(100));
 
     const unsubL = onSnapshot(qLivestock, (snapshot) => {
       setRecentLivestock(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LivestockEntry)));
@@ -115,6 +121,9 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
       setRecentPoultry(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PoultryEntry)));
     });
 
+    const unsubSales = onSnapshot(qSales, (snapshot) => {
+      setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
     const unsubC = onSnapshot(qCrops, (snapshot) => {
       setRecentCrops(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CropCycle)));
     });

@@ -176,3 +176,26 @@ export interface VaccinationRecord {
   createdAt: string;
 }
 
+export interface CalfRecord {
+  id: string;
+  motherId: string;
+  dateOfBirth: string;
+  gender: 'Male' | 'Female' | 'Unknown';
+  sire: string;
+  birthWeight: number;
+  status: 'Calf' | 'Weaned' | 'Transitioned' | 'Sold' | 'Deceased';
+  weaningDate?: string;
+  transitionDate?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface CalfMilkConsumptionRecord {
+  id: string;
+  calfId: string;
+  date: string;
+  volume: number; // in Litres
+  recordedBy: string;
+  createdAt: string;
+}
+
