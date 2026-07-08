@@ -29,6 +29,8 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
   const [vetRecords, setVetRecords] = useState<VetRecord[]>([]);
   const [vaccinationRecords, setVaccinationRecords] = useState<VaccinationRecord[]>([]);
   const [calfRecords, setCalfRecords] = useState<CalfRecord[]>([]);
+  const [quickLogCalfId, setQuickLogCalfId] = useState<string | null>(null);
+  const [quickLogVolume, setQuickLogVolume] = useState('');
 
   // Add state for editing forms
   const [editData, setEditData] = useState<any>({});
@@ -64,7 +66,7 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
   const handleLogMilk = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    const milkData = { cowId: cow.id, date: new Date().toISOString(), volume: parseFloat(milkVolume), recordedBy: profile.displayName, createdAt: serverTimestamp() };
+    const milkData = { cowId: cow.id, date: new Date().toISOString(), volume: parseFloat(milkVolume), recordedBy: profile.displayName || profile.email || 'Unknown', createdAt: serverTimestamp() };
     await addDoc(collection(db, 'cow_milk_records'), milkData);
     await addDoc(collection(db, 'production_livestock'), { ...milkData, milkVolume: milkData.volume, feedConsumed: 0 });
     setMilkVolume('');
@@ -73,7 +75,7 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
   const handleLogFeed = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    await addDoc(collection(db, 'cow_feed_records'), { cowId: cow.id, date: new Date().toISOString(), feedType, quantity: parseFloat(feedQuantity), recordedBy: profile.displayName, createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'cow_feed_records'), { cowId: cow.id, date: new Date().toISOString(), feedType, quantity: parseFloat(feedQuantity), recordedBy: profile.displayName || profile.email || 'Unknown', createdAt: serverTimestamp() });
     setFeedQuantity('');
   };
 
@@ -113,6 +115,21 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
     setEditData({});
   };
 
+  const handleQuickLogMilkSubmit = async (calfId: string) => {
+    if (!quickLogVolume || isNaN(parseFloat(quickLogVolume))) return;
+    
+    if (!profile) return;
+    await addDoc(collection(db, 'calf_milk_records'), {
+      calfId,
+      date: new Date().toISOString(),
+      volume: parseFloat(quickLogVolume),
+      recordedBy: profile.displayName || profile.email || 'Unknown',
+      createdAt: serverTimestamp()
+    });
+    setQuickLogCalfId(null);
+    setQuickLogVolume('');
+  };
+
   const handleTransitionCalf = async (calfId: string, transitionTo: string) => {
     // Determine the type: Heifer/Bull or Cow
     await updateDoc(doc(db, 'calf_records', calfId), {
@@ -144,7 +161,7 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
       
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold font-serif">{cow.name} ({cow.tagNumber})</h2>
-        <button onClick={() => exportCowProfileToPDF(cow, milkRecords, feedRecords, inseminationRecords, vetRecords, vaccinationRecords)} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+        <button onClick={() => exportCowProfileToPDF(cow, milkRecords, feedRecords, inseminationRecords, vetRecords, vaccinationRecords, calfRecords)} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
             <Download size={16} /> Download Profile
         </button>
         <div className="flex bg-gray-100 p-1 rounded-lg">
@@ -337,20 +354,56 @@ export default function CowDetail({ cow, onBack }: CowDetailProps) {
                       </span>
                     </td>
                     <td className="p-2 text-right">
-                      <button 
-                        onClick={() => setSelectedCalf(r)} 
-                        className="text-xs bg-indigo-50 text-indigo-600 px-2 py-1 rounded hover:bg-indigo-100 font-medium"
-                      >
-                        View Profile
-                      </button>
-                      {r.status !== 'Transitioned' && (
-                        <button 
-                          onClick={() => handleTransitionCalf(r.id, r.gender === 'Female' ? 'Cow' : 'Bull')} 
-                          className="text-xs bg-green-50 text-green-600 px-2 py-1 rounded hover:bg-green-100 font-medium ml-2"
-                        >
-                          Transition to {r.gender === 'Female' ? 'Cow' : 'Adult'}
-                        </button>
-                      )}
+                      <div className="flex justify-end gap-2 items-center flex-wrap">
+                        {r.status !== 'Transitioned' && (
+                          <>
+                            {quickLogCalfId === r.id ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  value={quickLogVolume}
+                                  onChange={(e) => setQuickLogVolume(e.target.value)}
+                                  className="w-16 px-2 py-1 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                                  placeholder="Vol"
+                                  autoFocus
+                                />
+                                <button
+                                  onClick={() => handleQuickLogMilkSubmit(r.id)}
+                                  className="text-xs bg-blue-600 text-white px-2 py-1.5 rounded-lg hover:bg-blue-700 font-bold transition-colors"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={() => { setQuickLogCalfId(null); setQuickLogVolume(''); }}
+                                  className="text-xs bg-gray-100 text-gray-600 px-2 py-1.5 rounded-lg hover:bg-gray-200 font-bold transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button 
+                                onClick={() => setQuickLogCalfId(r.id)} 
+                                className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-100 font-bold transition-colors"
+                              >
+                                Log Milk
+                              </button>
+                            )}
+                            <button 
+                              onClick={() => setSelectedCalf(r)} 
+                              className="text-xs bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-indigo-100 font-bold transition-colors"
+                            >
+                              View Profile
+                            </button>
+                            <button 
+                              onClick={() => handleTransitionCalf(r.id, r.gender === 'Female' ? 'Cow' : 'Bull')} 
+                              className="text-xs bg-green-50 text-green-600 px-3 py-1.5 rounded-lg hover:bg-green-100 font-bold transition-colors"
+                            >
+                              Transition to {r.gender === 'Female' ? 'Cow' : 'Adult'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

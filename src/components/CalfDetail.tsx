@@ -38,7 +38,7 @@ export default function CalfDetail({ calf, onBack }: CalfDetailProps) {
       calfId: calf.id,
       date: editData.date || new Date().toISOString(),
       volume: parseFloat(editData.volume),
-      recordedBy: profile.displayName,
+      recordedBy: profile.displayName || profile.email || 'Unknown',
       createdAt: serverTimestamp()
     });
     setEditData({});

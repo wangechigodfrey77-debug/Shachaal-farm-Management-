@@ -47,6 +47,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
   const [poultry, setPoultry] = useState<PoultryEntry[]>([]);
   const [cows, setCows] = useState<Cow[]>([]);
   const [crops, setCrops] = useState<CropCycle[]>([]);
+  const [calfMilkRecords, setCalfMilkRecords] = useState<any[]>([]);
   const [workerCount, setWorkerCount] = useState(0);
   const [activeView, setActiveView] = useState<'dashboard' | 'division' | 'cow'>('dashboard');
   const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
@@ -55,9 +56,12 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
 
   useEffect(() => {
     if (!user) return;
-    const unsubSales = onSnapshot(collection(db, 'sales'), (snapshot) => {
-      setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Sale)));
-    }, (error) => console.error('Snapshot error (dashboard):', error));
+    let unsubSales = () => {};
+    if (profile?.role !== 'Worker') {
+      unsubSales = onSnapshot(collection(db, 'sales'), (snapshot) => {
+        setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Sale)));
+      }, (error) => console.error('Snapshot error (dashboard):', error));
+    }
 
     const unsubLivestock = onSnapshot(collection(db, 'production_livestock'),  (snapshot) => {
       setLivestock(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LivestockEntry)));
@@ -75,13 +79,17 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
       setCrops(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CropCycle)));
     }, (error) => console.error('Snapshot error (dashboard):', error));
 
+    const unsubCalfMilk = onSnapshot(collection(db, 'calf_milk_records'), (snapshot) => {
+      setCalfMilkRecords(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
+    }, (error) => console.error('Snapshot error (dashboard):', error));
+
     const fetchWorkers = async () => {
       const q = await getDocs(collection(db, 'users')).catch(e => { console.error('fetchWorkers error:', e); return { size: 0 }; });
       setWorkerCount(q.size);
     };
     fetchWorkers();
 
-    return () => { unsubSales(); unsubLivestock(); unsubPoultry(); unsubCows(); unsubCrops(); };
+    return () => { unsubSales(); unsubLivestock(); unsubPoultry(); unsubCows(); unsubCrops(); unsubCalfMilk(); };
   }, [user]);
 
   // Filtering Logic
@@ -151,9 +159,14 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
   const grossMilk = (livestock || [])
     .filter(l => isSameDay(new Date(l.date), today))
     .reduce((acc, l) => acc + l.milkVolume, 0);
-  const milkUsed = (sales || [])
+  const salesMilkUsed = (sales || [])
     .filter(s => isSameDay(new Date(s.date), today) && ['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(s.productType))
     .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
+  const calfDetailMilkUsed = (calfMilkRecords || [])
+    .filter(c => isSameDay(new Date(c.date), today))
+    .reduce((sum, c) => sum + Number(c.volume || 0), 0);
+    
+  const milkUsed = salesMilkUsed + calfDetailMilkUsed;
   const dailyMilk = grossMilk - milkUsed;
   const dailyEggs = (poultry || [])
     .filter(p => isSameDay(new Date(p.date), today))
@@ -164,7 +177,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
       <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 font-sans">
-            {activeView === 'dashboard' ? 'CEO Operational Dashboard' : activeView === 'division' ? `Division: ${selectedDivision}` : `Cow: ${selectedCow?.name}`}
+            {activeView === 'dashboard' ? (profile?.role === 'Worker' ? 'Operational Dashboard' : profile?.role === 'Farm Manager' ? 'Manager Dashboard' : profile?.role === 'System Admin' ? 'System Admin Dashboard' : 'CEO Operational Dashboard') : activeView === 'division' ? `Division: ${selectedDivision}` : `Cow: ${selectedCow?.name}`}
           </h1>
         </div>
         <div className="flex items-center gap-2">

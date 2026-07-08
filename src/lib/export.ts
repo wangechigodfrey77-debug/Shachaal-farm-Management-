@@ -1,7 +1,9 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Cow, CowMilkRecord, CowFeedRecord, InseminationRecord, VetRecord, VaccinationRecord } from '../types';
-import { differenceInWeeks } from 'date-fns';
+import { Cow, CowMilkRecord, CowFeedRecord, InseminationRecord, VetRecord, VaccinationRecord, CalfRecord } from '../types';
+import { differenceInWeeks, differenceInDays, differenceInMonths, subDays, isAfter } from 'date-fns';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '../firebase';
 
 export const exportCompleteLivestockReportToPDF = (
   cows: Cow[],
@@ -110,13 +112,14 @@ export const exportToPDF = (data: any[], title: string, filename: string) => {
   doc.save(`${filename}.pdf`);
 };
 
-export const exportCowProfileToPDF = (
+export const exportCowProfileToPDF = async (
   cow: Cow,
   milkRecords: CowMilkRecord[],
   feedRecords: CowFeedRecord[],
   inseminationRecords: InseminationRecord[],
   vetRecords: VetRecord[],
-  vaccinationRecords: VaccinationRecord[]
+  vaccinationRecords: VaccinationRecord[],
+  calfRecords: CalfRecord[] = []
 ) => {
   const doc = new jsPDF();
   const primaryColor = [10, 160, 50];
@@ -236,6 +239,110 @@ export const exportCowProfileToPDF = (
     tableWidth: 90,
     headStyles: { fillColor: primaryColor as [number, number, number] },
   });
+
+  // --- Add Calf Pages ---
+  if (calfRecords.length > 0) {
+    for (const calf of calfRecords) {
+      doc.addPage();
+      doc.setFillColor(r, g, b);
+      doc.rect(0, 0, 210, 30, 'F');
+      doc.setFontSize(22);
+      doc.setTextColor(255, 255, 255);
+      doc.text(`Calf Profile: ${calf.id.substring(0,6).toUpperCase()}`, 14, 18);
+      
+      doc.setFontSize(16);
+      doc.setTextColor(50, 50, 50);
+      doc.text("Calf Details", 14, 45);
+
+      // Calc Age
+      const dob = new Date(calf.dateOfBirth);
+      const today = new Date();
+      let calfAge = '';
+      const days = differenceInDays(today, dob);
+      if (days < 14) calfAge = `${days} days`;
+      else if (days < 56) calfAge = `${differenceInWeeks(today, dob)} weeks`;
+      else calfAge = `${differenceInMonths(today, dob)} months`;
+
+      doc.setFontSize(12);
+      doc.text(`Status: ${calf.status}`, 14, 55);
+      doc.text(`Gender: ${calf.gender}`, 14, 62);
+      doc.text(`Age: ${calfAge}`, 14, 69);
+      doc.text(`Birth Weight: ${calf.birthWeight} kg`, 14, 76);
+      doc.text(`Date of Birth: ${new Date(calf.dateOfBirth).toLocaleDateString()}`, 110, 55);
+      doc.text(`Sire: ${calf.sire}`, 110, 62);
+
+      // Fetch Calf Data
+      const qMilk = query(collection(db, 'calf_milk_records'), where('calfId', '==', calf.id));
+      const qVet = query(collection(db, 'vet_records'), where('cowId', '==', calf.id));
+      const qVaccine = query(collection(db, 'vaccination_records'), where('cowId', '==', calf.id));
+
+      const [milkSnap, vetSnap, vacSnap] = await Promise.all([
+        getDocs(qMilk),
+        getDocs(qVet),
+        getDocs(qVaccine)
+      ]);
+
+      // Filter milk to last 7 days
+      const sevenDaysAgo = subDays(new Date(), 7);
+      const calfMilk = milkSnap.docs
+        .map(d => d.data())
+        .filter(m => isAfter(new Date(m.date), sevenDaysAgo))
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        
+      const calfVet = vetSnap.docs.map(d => d.data()).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const calfVac = vacSnap.docs.map(d => d.data()).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+      let currentY = 85;
+
+      doc.setFontSize(14);
+      doc.text("Milk Consumption (Last 7 Days)", 14, currentY);
+      const milkTableBody = calfMilk.map(m => [
+        new Date(m.date).toLocaleDateString(),
+        `${m.volume} L`
+      ]);
+      autoTable(doc, {
+        head: [['Date', 'Volume']],
+        body: milkTableBody.length > 0 ? milkTableBody : [['No records', '-']],
+        startY: currentY + 5,
+        margin: { left: 14 },
+        tableWidth: 90,
+        headStyles: { fillColor: primaryColor as [number, number, number] },
+      });
+      
+      currentY = (doc as any).lastAutoTable.finalY + 15;
+
+      doc.text("Medical & Treatment Records", 14, currentY);
+      const vetTableBody = calfVet.map(v => [
+        new Date(v.date).toLocaleDateString(),
+        v.condition,
+        v.treatment
+      ]);
+      autoTable(doc, {
+        head: [['Date', 'Condition', 'Treatment']],
+        body: vetTableBody.length > 0 ? vetTableBody : [['No records', '-', '-']],
+        startY: currentY + 5,
+        margin: { left: 14 },
+        tableWidth: 180,
+        headStyles: { fillColor: primaryColor as [number, number, number] },
+      });
+
+      currentY = (doc as any).lastAutoTable.finalY + 15;
+
+      doc.text("Vaccination Records", 14, currentY);
+      const vacTableBody = calfVac.map(v => [
+        new Date(v.date).toLocaleDateString(),
+        v.vaccineType
+      ]);
+      autoTable(doc, {
+        head: [['Date', 'Vaccine Type']],
+        body: vacTableBody.length > 0 ? vacTableBody : [['No records', '-']],
+        startY: currentY + 5,
+        margin: { left: 14 },
+        tableWidth: 90,
+        headStyles: { fillColor: primaryColor as [number, number, number] },
+      });
+    }
+  }
 
   doc.save(`${cow.name}_Profile.pdf`);
 };

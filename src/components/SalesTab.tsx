@@ -76,6 +76,12 @@ export default function SalesTab() {
     .reduce((acc, sale) => acc + sale.totalPrice, 0);
   const outstanding = sales.filter(s => s.paymentStatus === 'outstanding').reduce((acc, s) => acc + s.totalPrice, 0);
 
+  const internalAllocations = sales.filter(s => ['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(s.productType));
+  const calfMilk = internalAllocations.filter(s => s.productType === 'Used Calf Milk').reduce((acc, s) => acc + s.quantity, 0);
+  const staffMilk = internalAllocations.filter(s => s.productType === 'Milk (Staff)').reduce((acc, s) => acc + s.quantity, 0);
+  const householdMilk = internalAllocations.filter(s => s.productType === 'Milk (Household)').reduce((acc, s) => acc + s.quantity, 0);
+  const spilledMilk = internalAllocations.filter(s => s.productType === 'Milk (Spillage/Wastage)').reduce((acc, s) => acc + s.quantity, 0);
+
   const handleAddSale = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
@@ -227,6 +233,33 @@ export default function SalesTab() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="p-6 bg-orange-50 border border-orange-100 rounded-2xl shadow-sm flex items-center gap-4">
+          <div>
+            <p className="text-xs font-bold text-orange-800 uppercase tracking-widest">Calf Milk</p>
+            <p className="text-xl font-bold font-mono tracking-tighter text-orange-900">{calfMilk.toFixed(1)} L</p>
+          </div>
+        </div>
+        <div className="p-6 bg-teal-50 border border-teal-100 rounded-2xl shadow-sm flex items-center gap-4">
+          <div>
+            <p className="text-xs font-bold text-teal-800 uppercase tracking-widest">Staff Milk</p>
+            <p className="text-xl font-bold font-mono tracking-tighter text-teal-900">{staffMilk.toFixed(1)} L</p>
+          </div>
+        </div>
+        <div className="p-6 bg-purple-50 border border-purple-100 rounded-2xl shadow-sm flex items-center gap-4">
+          <div>
+            <p className="text-xs font-bold text-purple-800 uppercase tracking-widest">Household Milk</p>
+            <p className="text-xl font-bold font-mono tracking-tighter text-purple-900">{householdMilk.toFixed(1)} L</p>
+          </div>
+        </div>
+        <div className="p-6 bg-gray-50 border border-gray-200 rounded-2xl shadow-sm flex items-center gap-4">
+          <div>
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Spillage</p>
+            <p className="text-xl font-bold font-mono tracking-tighter text-gray-700">{spilledMilk.toFixed(1)} L</p>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="relative w-full sm:w-96">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -242,7 +275,7 @@ export default function SalesTab() {
           <button className="p-2 border border-gray-200 rounded-xl text-gray-400 hover:bg-gray-50 transition-colors">
             <Filter size={18} />
           </button>
-          {profile?.role === 'manager' && (
+          {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
             <button 
               onClick={() => setIsAddingSale(true)}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold shadow-lg hover:brightness-110 active:scale-[0.98] transition-all"
@@ -301,7 +334,7 @@ export default function SalesTab() {
                            <Send size={14} />
                          </button>
                        )}
-                       {sale.paymentStatus === 'outstanding' && (profile?.role === 'manager' || profile?.role === 'executive') ? (
+                       {sale.paymentStatus === 'outstanding' && ['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') ? (
                         <button 
                           onClick={() => handleMarkAsPaid(sale.id)}
                           className="px-3 py-1 bg-green-600 text-white text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-sm hover:brightness-110 transition-all font-sans"

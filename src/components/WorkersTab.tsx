@@ -9,10 +9,11 @@ import {
   MoreVertical,
   Circle,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, getDocs, where } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, getDocs, where, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Task, UserProfile, OperationType, UserRole } from '../types';
 import { handleFirestoreError } from '../lib/firestoreUtils';
@@ -106,12 +107,12 @@ export default function WorkersTab() {
         displayName: newWorkerName,
         email: newWorkerEmail,
         role: newWorkerRole,
-        isWhitelisted: false,
+        isWhitelisted: true,
         createdAt: new Date().toISOString()
       });
       setNewWorkerName('');
       setNewWorkerEmail('');
-      setNewWorkerRole('worker');
+      setNewWorkerRole('Worker');
       setIsAddingWorker(false);
       // Refresh workers list
       const q = query(collection(db, 'users'));
@@ -122,6 +123,16 @@ export default function WorkersTab() {
     }
   };
 
+  const handleRemoveWorker = async (uid: string) => {
+    if (!window.confirm("Are you sure you want to remove this account? This action cannot be undone.")) return;
+    try {
+      await deleteDoc(doc(db, 'users', uid));
+      setWorkers(workers.filter(w => w.uid !== uid));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
+    }
+  };
+
   return (
     <div className="space-y-8 font-sans">
       <div className="flex justify-between items-center">
@@ -129,22 +140,24 @@ export default function WorkersTab() {
           <h2 className="text-2xl font-bold tracking-tight italic font-serif">Staff & Tasks</h2>
           <p className="text-sm text-gray-500">Manage farm operations and personnel productivity.</p>
         </div>
-        {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
-          <div className="flex gap-2">
+        <div className="flex gap-2">
+          {['Executive', 'System Admin'].includes(profile?.role || '') && (
             <button 
               onClick={() => setIsAddingWorker(true)}
               className="flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-2xl text-sm font-bold shadow-xl shadow-indigo-100 hover:brightness-110 active:scale-[0.98] transition-all"
             >
               <Plus size={20} /> New Staff
             </button>
+          )}
+          {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
             <button 
               onClick={() => setIsAddingTask(true)}
               className="flex items-center gap-2 px-6 py-3 bg-purple-600 text-white rounded-2xl text-sm font-bold shadow-xl shadow-purple-100 hover:brightness-110 active:scale-[0.98] transition-all"
             >
               <Plus size={20} /> Assign New Task
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -243,6 +256,14 @@ export default function WorkersTab() {
                   </button>
                 )}
                 <div className={`w-2 h-2 rounded-full ${worker.isWhitelisted ? 'bg-green-500' : 'bg-gray-300'} shadow-sm`}></div>
+                {['Executive', 'System Admin'].includes(profile?.role || '') && (
+                  <button
+                    onClick={() => handleRemoveWorker(worker.uid)}
+                    className="p-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors ml-2"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </div>
             ))}
           </div>

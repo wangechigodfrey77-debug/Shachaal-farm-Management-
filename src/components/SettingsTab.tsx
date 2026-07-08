@@ -105,7 +105,7 @@ export default function SettingsTab() {
         category: expenseCategory,
         amount: parseFloat(expenseAmount),
         description: expenseDesc,
-        recordedBy: profile.displayName,
+        recordedBy: profile.displayName || profile.email || 'Unknown',
         createdAt: serverTimestamp()
       });
       setIsLoggingExpense(false);

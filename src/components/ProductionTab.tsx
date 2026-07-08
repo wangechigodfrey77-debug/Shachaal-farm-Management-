@@ -146,7 +146,7 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
         cowId,
         milkVolume: parseFloat(milkVolume),
         feedConsumed: parseFloat(feedLivestock),
-        recordedBy: profile.displayName,
+        recordedBy: profile.displayName || profile.email || 'Unknown',
         createdAt: serverTimestamp()
       });
       setCowId('');
@@ -166,7 +166,7 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
         date: new Date().toISOString(),
         eggCount: parseInt(eggsCollected),
         feedConsumed: parseFloat(feedPoultry),
-        recordedBy: profile.displayName,
+        recordedBy: profile.displayName || profile.email || 'Unknown',
         createdAt: serverTimestamp()
       });
       setEggsCollected('');
