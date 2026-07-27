@@ -23,6 +23,7 @@ interface AuthContextType {
   error: string | null;
   signIn: () => Promise<void>;
   signInWithUsernamePassword: (username: string, pass: string) => Promise<boolean>;
+  signUpWithUsernamePassword: (displayName: string, username: string, email: string, pass: string, role?: UserRole) => Promise<boolean>;
   logOut: () => Promise<void>;
 }
 
@@ -52,11 +53,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setProfile(null);
               setError("Your account access has been revoked.");
             } else {
-              setProfile(data);
+              const fullProfile = { ...data, uid: docSnap.id };
+              setProfile(fullProfile);
               setUser({
-                uid: data.uid,
+                uid: docSnap.id,
                 email: data.email || data.username || '',
-                displayName: data.displayName
+                displayName: data.displayName || 'Farm User'
               });
             }
           } else {
@@ -64,6 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(null);
             setProfile(null);
           }
+          setProfileLoaded(true);
+          setLoading(false);
+        }, (snapErr) => {
+          console.error("Custom profile snapshot listener error:", snapErr);
           setProfileLoaded(true);
           setLoading(false);
         });
@@ -197,18 +203,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       const cleanUser = usernameInput.trim().toLowerCase();
-      // Search by username or email
-      let q = query(collection(db, 'users'), where('username', '==', cleanUser));
-      let snapshot = await getDocs(q);
+      let snapshot: any = null;
+
+      // 1. Search by username field
+      try {
+        const qUsername = query(collection(db, 'users'), where('username', '==', cleanUser));
+        snapshot = await getDocs(qUsername);
+      } catch (e) {
+        console.warn("Query by username failed:", e);
+      }
       
-      if (snapshot.empty) {
-        // Try searching by email
-        q = query(collection(db, 'users'), where('email', '==', cleanUser));
-        snapshot = await getDocs(q);
+      // 2. Search by email field if not found
+      if (!snapshot || snapshot.empty) {
+        try {
+          const qEmail = query(collection(db, 'users'), where('email', '==', cleanUser));
+          snapshot = await getDocs(qEmail);
+        } catch (e) {
+          console.warn("Query by email failed:", e);
+        }
       }
 
-      if (snapshot.empty) {
-        setError("User account not found. Please check your username/email.");
+      // 3. Robust fallback: scan all documents in 'users' collection
+      if (!snapshot || snapshot.empty) {
+        try {
+          const allDocsSnap = await getDocs(collection(db, 'users'));
+          const matchedDoc = allDocsSnap.docs.find(d => {
+            const data = d.data() as UserProfile;
+            return (
+              (data.username && data.username.toLowerCase() === cleanUser) ||
+              (data.email && data.email.toLowerCase() === cleanUser) ||
+              (data.displayName && data.displayName.toLowerCase() === cleanUser)
+            );
+          });
+          if (matchedDoc) {
+            snapshot = { empty: false, docs: [matchedDoc] };
+          }
+        } catch (e) {
+          console.warn("Users full collection scan failed:", e);
+        }
+      }
+
+      if (!snapshot || snapshot.empty) {
+        setError("User account not found. Please check your username/email or create an account.");
         return false;
       }
 
@@ -216,28 +252,102 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = userDoc.data() as UserProfile;
 
       if (data.isWhitelisted === false) {
-        setError("Your account is not whitelisted or approved yet.");
+        setError("Your account is pending approval or access has been revoked.");
         return false;
       }
 
-      if (data.password !== passwordInput) {
-        setError("Incorrect password. Please try again.");
+      if (data.password && data.password !== passwordInput) {
+        setError("Incorrect password. Please verify your credentials and try again.");
         return false;
       }
+
+      const uid = data.uid || userDoc.id;
+      const fullProfile: UserProfile = { ...data, uid };
 
       // Success
-      localStorage.setItem('shachaal_custom_user_uid', userDoc.id);
-      setProfile(data);
+      localStorage.setItem('shachaal_custom_user_uid', uid);
+      setProfile(fullProfile);
       setUser({
-        uid: userDoc.id,
+        uid: uid,
         email: data.email || data.username || '',
-        displayName: data.displayName
+        displayName: data.displayName || 'Farm User'
       });
       setProfileLoaded(true);
       return true;
     } catch (err: any) {
       console.error("Username password auth error:", err);
       setError("Login failed: " + (err.message || "Unknown error"));
+      return false;
+    }
+  };
+
+  const signUpWithUsernamePassword = async (
+    displayName: string,
+    usernameInput: string,
+    emailInput: string,
+    passwordInput: string,
+    roleInput: UserRole = 'Worker'
+  ): Promise<boolean> => {
+    setError(null);
+    try {
+      const cleanName = displayName.trim();
+      const cleanUsername = usernameInput.trim().toLowerCase();
+      const cleanEmail = (emailInput || `${cleanUsername}@shachaalfarm.com`).trim().toLowerCase();
+
+      if (!cleanName || !cleanUsername || !passwordInput) {
+        setError("Please fill in all required fields (Name, Username, Password).");
+        return false;
+      }
+
+      // Check if user already exists
+      let isDuplicate = false;
+      try {
+        const allUsersSnap = await getDocs(collection(db, 'users'));
+        isDuplicate = allUsersSnap.docs.some(d => {
+          const u = d.data() as UserProfile;
+          return (u.username && u.username.toLowerCase() === cleanUsername) ||
+                 (u.email && u.email.toLowerCase() === cleanEmail);
+        });
+      } catch (e) {
+        console.warn("Check duplicate user error:", e);
+      }
+
+      if (isDuplicate) {
+        setError("An account with this username or email already exists. Please sign in instead.");
+        return false;
+      }
+
+      // Create new user document in Firestore
+      const newDocRef = doc(collection(db, 'users'));
+      const newProfile: UserProfile = {
+        uid: newDocRef.id,
+        displayName: cleanName,
+        username: cleanUsername,
+        email: cleanEmail,
+        password: passwordInput,
+        role: roleInput,
+        isWhitelisted: true, // auto-approve so user can log in immediately
+        createdAt: new Date().toISOString()
+      };
+
+      await setDoc(newDocRef, {
+        ...newProfile,
+        createdAt: serverTimestamp()
+      });
+
+      // Automatically sign in the newly registered user
+      localStorage.setItem('shachaal_custom_user_uid', newDocRef.id);
+      setProfile(newProfile);
+      setUser({
+        uid: newDocRef.id,
+        email: cleanEmail,
+        displayName: cleanName
+      });
+      setProfileLoaded(true);
+      return true;
+    } catch (err: any) {
+      console.error("Sign up error:", err);
+      setError("Account creation failed: " + (err.message || "Unknown error"));
       return false;
     }
   };
@@ -250,7 +360,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, profileLoaded, error, signIn, signInWithUsernamePassword, logOut }}>
+    <AuthContext.Provider value={{ user, profile, loading, profileLoaded, error, signIn, signInWithUsernamePassword, signUpWithUsernamePassword, logOut }}>
       {children}
     </AuthContext.Provider>
   );

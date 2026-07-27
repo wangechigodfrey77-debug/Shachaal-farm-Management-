@@ -1,20 +1,30 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { LogIn, Tractor, ShieldCheck, Hammer, KeyRound, User } from 'lucide-react';
+import { LogIn, Tractor, ShieldCheck, Hammer, KeyRound, User, UserPlus, Mail, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
+import { UserRole } from '../types';
 
 export default function Login() {
-  const { signIn, signInWithUsernamePassword, error } = useAuth();
+  const { signIn, signInWithUsernamePassword, signUpWithUsernamePassword, error } = useAuth();
   const [authMethod, setAuthMethod] = useState<'password' | 'google'>('password');
+  const [isSignUp, setIsSignUp] = useState(false);
+
+  // Form Fields
+  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<UserRole>('Worker');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username || !password) return;
     setIsSubmitting(true);
-    await signInWithUsernamePassword(username, password);
+    if (isSignUp) {
+      await signUpWithUsernamePassword(displayName, username, email, password, role);
+    } else {
+      await signInWithUsernamePassword(username, password);
+    }
     setIsSubmitting(false);
   };
 
@@ -41,13 +51,13 @@ export default function Login() {
         </div>
       </div>
 
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 overflow-y-auto">
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md space-y-8"
+          className="w-full max-w-md space-y-6 my-auto"
         >
-          <div className="flex items-center gap-2 mb-8">
+          <div className="flex items-center gap-2 mb-6">
             <div className="p-3 bg-green-950 text-white rounded-2xl shadow-xl shadow-green-100">
                <Tractor size={32} />
             </div>
@@ -55,13 +65,20 @@ export default function Login() {
           </div>
 
           <div className="space-y-2">
-            <h1 className="text-4xl font-bold text-gray-900 tracking-tight leading-tight">Welcome to Command Center</h1>
-            <p className="text-gray-500 font-medium">Please sign in with your account credentials to access your dashboard.</p>
+            <h1 className="text-3xl font-bold text-gray-900 tracking-tight leading-tight">
+              {isSignUp ? 'Create Farm Account' : 'Welcome to Command Center'}
+            </h1>
+            <p className="text-gray-500 font-medium text-sm">
+              {isSignUp 
+                ? 'Register a new account to access farm management features.' 
+                : 'Please sign in with your account credentials to access your dashboard.'}
+            </p>
           </div>
 
           {/* Auth Method Toggle */}
           <div className="flex p-1 bg-gray-200/60 rounded-2xl">
             <button
+              type="button"
               onClick={() => setAuthMethod('password')}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl transition-all ${
                 authMethod === 'password'
@@ -72,6 +89,7 @@ export default function Login() {
               Username & Password
             </button>
             <button
+              type="button"
               onClick={() => setAuthMethod('google')}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl transition-all ${
                 authMethod === 'google'
@@ -90,17 +108,34 @@ export default function Login() {
                 animate={{ opacity: 1, x: 0 }}
                 className="p-4 bg-red-50 border border-red-100 rounded-2xl text-sm text-red-600 font-medium flex items-center gap-3"
               >
-                <div className="p-1.5 bg-red-100 rounded-lg">
+                <div className="p-1.5 bg-red-100 rounded-lg shrink-0">
                   <Hammer size={16} className="rotate-45" />
                 </div>
-                {error}
+                <span>{error}</span>
               </motion.div>
             )}
 
             {authMethod === 'password' ? (
-              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+              <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
+                {isSignUp && (
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Full Name</label>
+                    <div className="relative">
+                      <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input
+                        type="text"
+                        required
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="e.g. John Doe"
+                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Username or Email</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Username</label>
                   <div className="relative">
                     <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                     <input
@@ -108,14 +143,30 @@ export default function Login() {
                       required
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="e.g. john_doe or john@farm.com"
-                      className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                      placeholder="e.g. john_doe"
+                      className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
                     />
                   </div>
                 </div>
 
+                {isSignUp && (
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Email Address (Optional)</label>
+                    <div className="relative">
+                      <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="e.g. john@farm.com"
+                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Password</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Password</label>
                   <div className="relative">
                     <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                     <input
@@ -124,19 +175,51 @@ export default function Login() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                      className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
                     />
                   </div>
                 </div>
 
+                {isSignUp && (
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Account Role</label>
+                    <div className="relative">
+                      <Shield className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                      <select
+                        value={role}
+                        onChange={(e) => setRole(e.target.value as UserRole)}
+                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans appearance-none font-bold text-gray-800"
+                      >
+                        <option value="Worker">Worker</option>
+                        <option value="Farm Manager">Farm Manager</option>
+                        <option value="Executive">Executive</option>
+                        <option value="System Admin">System Admin</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full flex items-center justify-center gap-2 px-8 py-4 bg-green-700 text-white rounded-2xl shadow-xl shadow-green-200 hover:brightness-110 active:scale-[0.98] transition-all font-bold text-base"
+                  className="w-full flex items-center justify-center gap-2 px-8 py-3.5 bg-green-700 text-white rounded-2xl shadow-xl shadow-green-200 hover:brightness-110 active:scale-[0.98] transition-all font-bold text-base mt-2"
                 >
-                  <LogIn size={20} />
-                  {isSubmitting ? 'Signing In...' : 'Sign In'}
+                  {isSignUp ? <UserPlus size={20} /> : <LogIn size={20} />}
+                  {isSubmitting 
+                    ? (isSignUp ? 'Creating Account...' : 'Signing In...') 
+                    : (isSignUp ? 'Create Account & Sign In' : 'Sign In')}
                 </button>
+
+                {/* Toggle Sign In vs Sign Up */}
+                <div className="text-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsSignUp(!isSignUp)}
+                    className="text-xs font-bold text-green-800 hover:text-green-950 underline underline-offset-4"
+                  >
+                    {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Create One"}
+                  </button>
+                </div>
               </form>
             ) : (
               <div>
@@ -155,7 +238,7 @@ export default function Login() {
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-6 pt-6">
+          <div className="grid grid-cols-3 gap-6 pt-4">
             {[
               { icon: ShieldCheck, label: 'Secure' },
               { icon: Hammer, label: 'Durable' },
@@ -170,7 +253,7 @@ export default function Login() {
             ))}
           </div>
 
-          <p className="text-center text-xs text-gray-400 pt-6 font-medium uppercase tracking-widest">
+          <p className="text-center text-xs text-gray-400 pt-4 font-medium uppercase tracking-widest">
             &copy; 2026 Shachaal Farm Management System v2.4
           </p>
         </motion.div>

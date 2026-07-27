@@ -15,7 +15,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, getDocs, where, deleteDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, setDoc, getDocs, where, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Task, UserProfile, OperationType, UserRole } from '../types';
 import { handleFirestoreError } from '../lib/firestoreUtils';
@@ -114,8 +114,10 @@ export default function WorkersTab() {
       const cleanUsername = (newWorkerUsername || newWorkerName.toLowerCase().replace(/\s+/g, '_')).trim().toLowerCase();
       const cleanEmail = (newWorkerEmail || `${cleanUsername}@shachaalfarm.com`).trim().toLowerCase();
       
-      await addDoc(collection(db, 'users'), {
-        displayName: newWorkerName,
+      const newDocRef = doc(collection(db, 'users'));
+      await setDoc(newDocRef, {
+        uid: newDocRef.id,
+        displayName: newWorkerName.trim(),
         username: cleanUsername,
         email: cleanEmail,
         password: newWorkerPassword || '123456',
