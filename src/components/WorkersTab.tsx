@@ -10,7 +10,9 @@ import {
   Circle,
   CheckCircle2,
   AlertCircle,
-  Trash2
+  Trash2,
+  KeyRound,
+  ShieldAlert
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, addDoc, getDocs, where, deleteDoc } from 'firebase/firestore';
@@ -24,6 +26,7 @@ export default function WorkersTab() {
   const [workers, setWorkers] = useState<UserProfile[]>([]);
   const [isAddingTask, setIsAddingTask] = useState(false);
   const [isAddingWorker, setIsAddingWorker] = useState(false);
+  const [resettingUser, setResettingUser] = useState<UserProfile | null>(null);
 
   // Form
   const [title, setTitle] = useState('');
@@ -31,8 +34,14 @@ export default function WorkersTab() {
   
   // New Worker Form
   const [newWorkerName, setNewWorkerName] = useState('');
+  const [newWorkerUsername, setNewWorkerUsername] = useState('');
   const [newWorkerEmail, setNewWorkerEmail] = useState('');
+  const [newWorkerPassword, setNewWorkerPassword] = useState('');
   const [newWorkerRole, setNewWorkerRole] = useState<UserRole>('Worker');
+
+  // Reset Password Form
+  const [newPassword, setNewPassword] = useState('');
+  const [resetSuccess, setResetSuccess] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -42,15 +51,16 @@ export default function WorkersTab() {
       setTasks(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task)));
     });
 
-    // Workers fetch
-    const fetchWorkers = async () => {
-      const q = query(collection(db, 'users'));
-      const snapshot = await getDocs(q);
+    // Real-time Workers subscription
+    const qWorkers = query(collection(db, 'users'));
+    const unsubWorkers = onSnapshot(qWorkers, (snapshot) => {
       setWorkers(snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as UserProfile)));
-    };
-    fetchWorkers();
+    });
 
-    return () => unsubTasks();
+    return () => {
+      unsubTasks();
+      unsubWorkers();
+    };
   }, [user]);
 
   const handleUpdateStatus = async (taskId: string, newStatus: Task['status']) => {
@@ -64,7 +74,6 @@ export default function WorkersTab() {
   const handleUpdateRole = async (uid: string, newRole: UserRole) => {
     try {
       await updateDoc(doc(db, 'users', uid), { role: newRole });
-      setWorkers(workers.map(w => w.uid === uid ? { ...w, role: newRole } : w));
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
     }
@@ -73,7 +82,6 @@ export default function WorkersTab() {
   const handleToggleWhitelist = async (uid: string, currentStatus: boolean | undefined) => {
     try {
       await updateDoc(doc(db, 'users', uid), { isWhitelisted: !currentStatus });
-      setWorkers(workers.map(w => w.uid === uid ? { ...w, isWhitelisted: !currentStatus } : w));
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
     }
@@ -101,25 +109,46 @@ export default function WorkersTab() {
 
   const handleCreateWorker = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newWorkerName || !newWorkerEmail) return;
+    if (!newWorkerName || (!newWorkerEmail && !newWorkerUsername)) return;
     try {
+      const cleanUsername = (newWorkerUsername || newWorkerName.toLowerCase().replace(/\s+/g, '_')).trim().toLowerCase();
+      const cleanEmail = (newWorkerEmail || `${cleanUsername}@shachaalfarm.com`).trim().toLowerCase();
+      
       await addDoc(collection(db, 'users'), {
         displayName: newWorkerName,
-        email: newWorkerEmail,
+        username: cleanUsername,
+        email: cleanEmail,
+        password: newWorkerPassword || '123456',
         role: newWorkerRole,
         isWhitelisted: true,
         createdAt: new Date().toISOString()
       });
       setNewWorkerName('');
+      setNewWorkerUsername('');
       setNewWorkerEmail('');
+      setNewWorkerPassword('');
       setNewWorkerRole('Worker');
       setIsAddingWorker(false);
-      // Refresh workers list
-      const q = query(collection(db, 'users'));
-      const snapshot = await getDocs(q);
-      setWorkers(snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as UserProfile)));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'users');
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resettingUser || !newPassword) return;
+    try {
+      await updateDoc(doc(db, 'users', resettingUser.uid), {
+        password: newPassword
+      });
+      setResetSuccess(true);
+      setTimeout(() => {
+        setResetSuccess(false);
+        setResettingUser(null);
+        setNewPassword('');
+      }, 1500);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${resettingUser.uid}`);
     }
   };
 
@@ -127,7 +156,6 @@ export default function WorkersTab() {
     if (!window.confirm("Are you sure you want to remove this account? This action cannot be undone.")) return;
     try {
       await deleteDoc(doc(db, 'users', uid));
-      setWorkers(workers.filter(w => w.uid !== uid));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
     }
@@ -138,7 +166,7 @@ export default function WorkersTab() {
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold tracking-tight italic font-serif">Staff & Tasks</h2>
-          <p className="text-sm text-gray-500">Manage farm operations and personnel productivity.</p>
+          <p className="text-sm text-gray-500">Manage farm operations, user accounts, and role-based permissions.</p>
         </div>
         <div className="flex gap-2">
           {['Executive', 'System Admin'].includes(profile?.role || '') && (
@@ -146,7 +174,7 @@ export default function WorkersTab() {
               onClick={() => setIsAddingWorker(true)}
               className="flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-2xl text-sm font-bold shadow-xl shadow-indigo-100 hover:brightness-110 active:scale-[0.98] transition-all"
             >
-              <Plus size={20} /> New Staff
+              <Plus size={20} /> Create User Account
             </button>
           )}
           {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
@@ -217,53 +245,80 @@ export default function WorkersTab() {
           </div>
         </div>
 
-        {/* Worker Profiles */}
+        {/* Worker Profiles & Account Management */}
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold flex items-center gap-2"><Users size={18} /> Staff Profiles</h3>
+            <h3 className="font-bold flex items-center gap-2"><Users size={18} /> User Accounts & Access</h3>
           </div>
           <div className="space-y-3">
             {workers.map((worker) => (
-              <div key={worker.uid} className="p-4 bg-white border border-gray-100 rounded-2xl flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-100 to-blue-50 flex items-center justify-center font-bold text-gray-400">
-                  {worker.displayName.charAt(0)}
+              <div key={worker.uid} className="p-4 bg-white border border-gray-100 rounded-2xl flex flex-col gap-3 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-100 to-blue-50 flex items-center justify-center font-bold text-gray-500 uppercase">
+                    {worker.displayName.charAt(0)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-bold truncate">{worker.displayName}</div>
+                    <div className="text-[11px] text-gray-400 truncate">
+                      {worker.username ? `@${worker.username}` : worker.email}
+                    </div>
+                  </div>
+                  <div className={`w-2.5 h-2.5 rounded-full ${worker.isWhitelisted !== false ? 'bg-green-500' : 'bg-gray-300'} shadow-sm`}></div>
                 </div>
-                <div className="flex-1">
-                  <div className="text-sm font-bold">{worker.displayName}</div>
-                  {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') ? (
+
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
+                  {/* Role Dropdown for CEO & System Admin */}
+                  {['Executive', 'System Admin'].includes(profile?.role || '') ? (
                     <select
                       value={worker.role}
                       onChange={(e) => handleUpdateRole(worker.uid, e.target.value as UserRole)}
-                      className="text-[10px] bg-transparent border-none outline-none font-mono uppercase tracking-widest text-gray-400"
+                      className="bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-[11px] font-bold text-gray-700 outline-none focus:ring-1 focus:ring-indigo-500"
                     >
+                      <option value="Executive">Executive / CEO</option>
+                      <option value="System Admin">System Admin</option>
                       <option value="Farm Manager">Farm Manager</option>
                       <option value="Worker">Worker</option>
-                      <option value="System Admin">System Admin</option>
-                      <option value="Executive">Executive</option>
                     </select>
                   ) : (
-                    <div className="text-[10px] text-gray-400 font-mono uppercase tracking-widest">{worker.role}</div>
+                    <span className="font-bold text-gray-500 text-[11px] uppercase tracking-wider">{worker.role}</span>
                   )}
+
+                  <div className="flex items-center gap-1.5">
+                    {/* Whitelist button */}
+                    {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
+                      <button 
+                        onClick={() => handleToggleWhitelist(worker.uid, worker.isWhitelisted)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                          worker.isWhitelisted !== false ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        }`}
+                      >
+                        {worker.isWhitelisted !== false ? 'Active' : 'Disabled'}
+                      </button>
+                    )}
+
+                    {/* Reset Password Button for CEO & System Admin */}
+                    {['Executive', 'System Admin'].includes(profile?.role || '') && (
+                      <button
+                        onClick={() => setResettingUser(worker)}
+                        className="p-1.5 bg-amber-50 text-amber-700 rounded-lg hover:bg-amber-100 transition-colors"
+                        title="Reset Password"
+                      >
+                        <KeyRound size={14} />
+                      </button>
+                    )}
+
+                    {/* Remove Account Button */}
+                    {['Executive', 'System Admin'].includes(profile?.role || '') && (
+                      <button
+                        onClick={() => handleRemoveWorker(worker.uid)}
+                        className="p-1.5 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-colors"
+                        title="Remove Account"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {['Executive', 'System Admin', 'Farm Manager'].includes(profile?.role || '') && (
-                  <button 
-                    onClick={() => handleToggleWhitelist(worker.uid, worker.isWhitelisted)}
-                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                      worker.isWhitelisted ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'
-                    }`}
-                  >
-                    {worker.isWhitelisted ? 'Whitelisted' : 'Whitelist'}
-                  </button>
-                )}
-                <div className={`w-2 h-2 rounded-full ${worker.isWhitelisted ? 'bg-green-500' : 'bg-gray-300'} shadow-sm`}></div>
-                {['Executive', 'System Admin'].includes(profile?.role || '') && (
-                  <button
-                    onClick={() => handleRemoveWorker(worker.uid)}
-                    className="p-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors ml-2"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
               </div>
             ))}
           </div>
@@ -273,8 +328,8 @@ export default function WorkersTab() {
                 <AlertCircle size={20} />
              </div>
              <div>
-                <h4 className="text-sm font-bold text-purple-900">Safety Compliance</h4>
-                <p className="text-xs text-purple-700 mt-1 leading-relaxed">Ensure all workers have completed this month's equipment safety training.</p>
+                <h4 className="text-sm font-bold text-purple-900">Security & Roles</h4>
+                <p className="text-xs text-purple-700 mt-1 leading-relaxed">Executives and System Admins have full administrative authority to create accounts, reset passwords, and assign role access.</p>
              </div>
           </div>
         </div>
@@ -331,6 +386,8 @@ export default function WorkersTab() {
             </motion.div>
           </div>
         )}
+
+        {/* Create User Account Modal */}
         {isAddingWorker && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <motion.div
@@ -340,54 +397,136 @@ export default function WorkersTab() {
               className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden"
             >
               <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                <h3 className="text-lg font-bold">Create Staff Account</h3>
+                <h3 className="text-lg font-bold">Create User Account</h3>
                 <button onClick={() => setIsAddingWorker(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
                   <Plus size={20} className="rotate-45" />
                 </button>
               </div>
               <form onSubmit={handleCreateWorker} className="p-6 space-y-4">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Name</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Full Name</label>
                   <input 
                     type="text" 
                     required 
                     value={newWorkerName}
                     onChange={(e) => setNewWorkerName(e.target.value)}
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-sans" 
-                    placeholder="e.g. John Doe"
+                    placeholder="e.g. Jane Doe"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Email</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Username</label>
+                  <input 
+                    type="text" 
+                    required 
+                    value={newWorkerUsername}
+                    onChange={(e) => setNewWorkerUsername(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-sans" 
+                    placeholder="e.g. jane_doe"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Email Address</label>
                   <input 
                     type="email" 
-                    required 
                     value={newWorkerEmail}
                     onChange={(e) => setNewWorkerEmail(e.target.value)}
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-sans" 
-                    placeholder="john@farm.com"
+                    placeholder="jane@farm.com (Optional)"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Role</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Initial Password</label>
+                  <input 
+                    type="password" 
+                    required 
+                    value={newWorkerPassword}
+                    onChange={(e) => setNewWorkerPassword(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-sans" 
+                    placeholder="Set temporary password"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Access Role</label>
                   <select 
                     required
                     value={newWorkerRole}
                     onChange={(e) => setNewWorkerRole(e.target.value as UserRole)}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500 font-bold"
                   >
+                    <option value="Executive">Executive / CEO</option>
+                    <option value="System Admin">System Admin</option>
                     <option value="Farm Manager">Farm Manager</option>
                     <option value="Worker">Worker</option>
-                    <option value="System Admin">System Admin</option>
-                    <option value="Executive">Executive</option>
                   </select>
                 </div>
                 <button 
                   type="submit"
                   className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold shadow-xl shadow-indigo-100 flex items-center justify-center gap-2 mt-4 hover:brightness-110 active:scale-[0.98] transition-all"
                 >
-                  CREATE ACCOUNT
+                  CREATE USER ACCOUNT
                 </button>
+              </form>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Reset Password Modal */}
+        {resettingUser && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden"
+            >
+              <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="text-amber-600" size={20} />
+                  <h3 className="text-lg font-bold">Reset Password</h3>
+                </div>
+                <button onClick={() => setResettingUser(null)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
+                  <Plus size={20} className="rotate-45" />
+                </button>
+              </div>
+              <form onSubmit={handleResetPassword} className="p-6 space-y-4">
+                <p className="text-xs text-gray-500">
+                  Enter a new password for <strong className="text-gray-900">{resettingUser.displayName}</strong> ({resettingUser.username || resettingUser.email}):
+                </p>
+
+                {resetSuccess && (
+                  <div className="p-3 bg-green-50 border border-green-200 text-green-800 text-xs font-bold rounded-xl flex items-center gap-2">
+                    <CheckCircle2 size={16} /> Password reset successfully!
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">New Password</label>
+                  <input 
+                    type="password" 
+                    required 
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-amber-500 font-sans" 
+                  />
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setResettingUser(null)}
+                    className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    className="flex-1 py-3 bg-amber-600 text-white rounded-xl font-bold text-xs shadow-lg shadow-amber-100 hover:brightness-110 transition-all"
+                  >
+                    Update Password
+                  </button>
+                </div>
               </form>
             </motion.div>
           </div>

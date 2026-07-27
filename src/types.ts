@@ -3,6 +3,8 @@ export type UserRole = 'Farm Manager' | 'Executive' | 'Worker' | 'System Admin';
 export interface UserProfile {
   uid: string;
   email: string;
+  username?: string;
+  password?: string;
   displayName: string;
   role: UserRole;
   isWhitelisted?: boolean;

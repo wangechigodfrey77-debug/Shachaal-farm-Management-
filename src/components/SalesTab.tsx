@@ -11,7 +11,8 @@ import {
   Plus,
   ShoppingBag,
   MessageSquare,
-  Send
+  Send,
+  Droplet
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { doc, collection, query, orderBy, onSnapshot, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -23,9 +24,14 @@ import axios from 'axios';
 export default function SalesTab() {
   const { profile } = useAuth();
   const [sales, setSales] = useState<Sale[]>([]);
+  const [calfMilkRecords, setCalfMilkRecords] = useState<any[]>([]);
   const [isAddingSale, setIsAddingSale] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [settings, setSettings] = useState<FarmSettings | null>(null);
+
+  // Quick Allocation State
+  const [quickAddType, setQuickAddType] = useState<string | null>(null);
+  const [quickAddQty, setQuickAddQty] = useState<string>('');
 
   // Form
   const [productType, setProductType] = useState('Milk');
@@ -47,9 +53,14 @@ export default function SalesTab() {
       }
     });
 
+    const unsubCalfMilk = onSnapshot(collection(db, 'calf_milk_records'), (snapshot) => {
+      setCalfMilkRecords(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
+    });
+
     return () => {
       unsub();
       unsubSettings();
+      unsubCalfMilk();
     };
   }, []);
 
@@ -77,10 +88,15 @@ export default function SalesTab() {
   const outstanding = sales.filter(s => s.paymentStatus === 'outstanding').reduce((acc, s) => acc + s.totalPrice, 0);
 
   const internalAllocations = sales.filter(s => ['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(s.productType));
-  const calfMilk = internalAllocations.filter(s => s.productType === 'Used Calf Milk').reduce((acc, s) => acc + s.quantity, 0);
-  const staffMilk = internalAllocations.filter(s => s.productType === 'Milk (Staff)').reduce((acc, s) => acc + s.quantity, 0);
-  const householdMilk = internalAllocations.filter(s => s.productType === 'Milk (Household)').reduce((acc, s) => acc + s.quantity, 0);
-  const spilledMilk = internalAllocations.filter(s => s.productType === 'Milk (Spillage/Wastage)').reduce((acc, s) => acc + s.quantity, 0);
+  
+  // Calculate Calf Milk from both sales allocations AND auto-logged calf_milk_records
+  const calfMilkSales = internalAllocations.filter(s => s.productType === 'Used Calf Milk').reduce((acc, s) => acc + (s.quantity || 0), 0);
+  const calfMilkAutoLogs = calfMilkRecords.reduce((acc, r) => acc + Number(r.volume || 0), 0);
+  const calfMilk = calfMilkSales + calfMilkAutoLogs;
+
+  const staffMilk = internalAllocations.filter(s => s.productType === 'Milk (Staff)').reduce((acc, s) => acc + (s.quantity || 0), 0);
+  const householdMilk = internalAllocations.filter(s => s.productType === 'Milk (Household)').reduce((acc, s) => acc + (s.quantity || 0), 0);
+  const spilledMilk = internalAllocations.filter(s => s.productType === 'Milk (Spillage/Wastage)').reduce((acc, s) => acc + (s.quantity || 0), 0);
 
   const handleAddSale = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,7 +112,7 @@ export default function SalesTab() {
         customer: finalCustomer,
         customerPhone,
         quantity: parseFloat(quantity),
-        totalPrice: parseFloat(totalPrice),
+        totalPrice: parseFloat(totalPrice || '0'),
         paymentStatus,
         managerUid: profile.uid,
         createdAt: serverTimestamp()
@@ -106,6 +122,27 @@ export default function SalesTab() {
       setCustomerPhone('');
       setQuantity('');
       setTotalPrice('');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'sales');
+    }
+  };
+
+  const handleQuickAddAllocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !quickAddType || !quickAddQty) return;
+    try {
+      await addDoc(collection(db, 'sales'), {
+        date: new Date().toISOString(),
+        productType: quickAddType,
+        customer: 'Farm Operations',
+        quantity: parseFloat(quickAddQty),
+        totalPrice: 0,
+        paymentStatus: 'paid',
+        managerUid: profile.uid,
+        createdAt: serverTimestamp()
+      });
+      setQuickAddType(null);
+      setQuickAddQty('');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'sales');
     }
@@ -166,6 +203,14 @@ export default function SalesTab() {
     return acc;
   }, {});
 
+  const openNewSaleWithType = (type: string) => {
+    setProductType(type);
+    setQuantity('');
+    setTotalPrice('0');
+    setCustomer('Farm Operations');
+    setIsAddingSale(true);
+  };
+
   return (
     <div className="space-y-6">
       {/* Water Customers Summary */}
@@ -194,6 +239,7 @@ export default function SalesTab() {
         </section>
       )}
 
+      {/* Revenue Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="p-6 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center gap-4">
           <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
@@ -233,29 +279,85 @@ export default function SalesTab() {
         </div>
       </div>
 
+      {/* Internal Allocation Milk Summary Grid with Quick Add Controls */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="p-6 bg-orange-50 border border-orange-100 rounded-2xl shadow-sm flex items-center gap-4">
-          <div>
-            <p className="text-xs font-bold text-orange-800 uppercase tracking-widest">Calf Milk</p>
-            <p className="text-xl font-bold font-mono tracking-tighter text-orange-900">{calfMilk.toFixed(1)} L</p>
+        {/* Calf Milk Card */}
+        <div className="p-5 bg-orange-50 border border-orange-100 rounded-2xl shadow-sm flex flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-orange-800 uppercase tracking-widest">Calf Milk</p>
+              <p className="text-xl font-bold font-mono tracking-tighter text-orange-900 mt-1">{calfMilk.toFixed(1)} L</p>
+              <p className="text-[10px] text-orange-700/70 mt-0.5">Auto-synced from calf logs & sales</p>
+            </div>
+            {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
+              <button 
+                onClick={() => setQuickAddType('Used Calf Milk')}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-600 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-orange-700 transition-all shadow-sm"
+                title="Add Calf Milk Allocation"
+              >
+                <Plus size={12} /> Add
+              </button>
+            )}
           </div>
         </div>
-        <div className="p-6 bg-teal-50 border border-teal-100 rounded-2xl shadow-sm flex items-center gap-4">
-          <div>
-            <p className="text-xs font-bold text-teal-800 uppercase tracking-widest">Staff Milk</p>
-            <p className="text-xl font-bold font-mono tracking-tighter text-teal-900">{staffMilk.toFixed(1)} L</p>
+
+        {/* Staff Milk Card */}
+        <div className="p-5 bg-teal-50 border border-teal-100 rounded-2xl shadow-sm flex flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-teal-800 uppercase tracking-widest">Staff Milk</p>
+              <p className="text-xl font-bold font-mono tracking-tighter text-teal-900 mt-1">{staffMilk.toFixed(1)} L</p>
+              <p className="text-[10px] text-teal-700/70 mt-0.5">Farm worker consumption</p>
+            </div>
+            {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
+              <button 
+                onClick={() => setQuickAddType('Milk (Staff)')}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-teal-600 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-teal-700 transition-all shadow-sm"
+                title="Add Staff Milk Allocation"
+              >
+                <Plus size={12} /> Add
+              </button>
+            )}
           </div>
         </div>
-        <div className="p-6 bg-purple-50 border border-purple-100 rounded-2xl shadow-sm flex items-center gap-4">
-          <div>
-            <p className="text-xs font-bold text-purple-800 uppercase tracking-widest">Household Milk</p>
-            <p className="text-xl font-bold font-mono tracking-tighter text-purple-900">{householdMilk.toFixed(1)} L</p>
+
+        {/* Household Milk Card */}
+        <div className="p-5 bg-purple-50 border border-purple-100 rounded-2xl shadow-sm flex flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-purple-800 uppercase tracking-widest">Household Milk</p>
+              <p className="text-xl font-bold font-mono tracking-tighter text-purple-900 mt-1">{householdMilk.toFixed(1)} L</p>
+              <p className="text-[10px] text-purple-700/70 mt-0.5">Household drawings</p>
+            </div>
+            {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
+              <button 
+                onClick={() => setQuickAddType('Milk (Household)')}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-purple-600 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-purple-700 transition-all shadow-sm"
+                title="Add Household Drawings"
+              >
+                <Plus size={12} /> Add
+              </button>
+            )}
           </div>
         </div>
-        <div className="p-6 bg-gray-50 border border-gray-200 rounded-2xl shadow-sm flex items-center gap-4">
-          <div>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Spillage</p>
-            <p className="text-xl font-bold font-mono tracking-tighter text-gray-700">{spilledMilk.toFixed(1)} L</p>
+
+        {/* Spillage Card */}
+        <div className="p-5 bg-gray-50 border border-gray-200 rounded-2xl shadow-sm flex flex-col justify-between">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Spillage & Wastage</p>
+              <p className="text-xl font-bold font-mono tracking-tighter text-gray-700 mt-1">{spilledMilk.toFixed(1)} L</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Handling loss</p>
+            </div>
+            {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
+              <button 
+                onClick={() => setQuickAddType('Milk (Spillage/Wastage)')}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-700 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-gray-800 transition-all shadow-sm"
+                title="Record Spillage"
+              >
+                <Plus size={12} /> Add
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -277,7 +379,10 @@ export default function SalesTab() {
           </button>
           {['Farm Manager', 'Executive', 'System Admin'].includes(profile?.role || '') && (
             <button 
-              onClick={() => setIsAddingSale(true)}
+              onClick={() => {
+                setProductType('Milk');
+                setIsAddingSale(true);
+              }}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold shadow-lg hover:brightness-110 active:scale-[0.98] transition-all"
             >
               <Plus size={18} /> New Transaction
@@ -360,8 +465,61 @@ export default function SalesTab() {
         </div>
       </div>
 
-      {/* New Sale Modal */}
+      {/* Quick Add Allocation Modal */}
       <AnimatePresence>
+        {quickAddType && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden"
+            >
+              <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <div className="flex items-center gap-2">
+                  <Droplet size={20} className="text-blue-600" />
+                  <h3 className="text-base font-bold">Add {quickAddType}</h3>
+                </div>
+                <button onClick={() => setQuickAddType(null)} className="p-1.5 rounded-full hover:bg-gray-200 transition-colors">
+                  <Plus size={20} className="rotate-45" />
+                </button>
+              </div>
+              <form onSubmit={handleQuickAddAllocation} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Quantity (Litres)</label>
+                  <input 
+                    type="number" 
+                    required 
+                    step="0.1"
+                    min="0.1"
+                    value={quickAddQty}
+                    onChange={(e) => setQuickAddQty(e.target.value)}
+                    placeholder="e.g. 5.0"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500 font-mono" 
+                    autoFocus
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickAddType(null)}
+                    className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold text-xs shadow-lg shadow-blue-100 hover:brightness-110 transition-all"
+                  >
+                    Save Allocation
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+
+        {/* New Sale Modal */}
         {isAddingSale && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <motion.div
@@ -372,22 +530,22 @@ export default function SalesTab() {
             >
               <div className="px-8 py-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                 <div>
-                  <h3 className="text-xl font-bold italic font-serif">Record Sale</h3>
-                  <p className="text-xs text-gray-500 font-sans mt-0.5">Enter details for the new transaction.</p>
+                  <h3 className="text-xl font-bold italic font-serif">Record Transaction / Allocation</h3>
+                  <p className="text-xs text-gray-500 font-sans mt-0.5">Enter details for the transaction or internal milk allocation.</p>
                 </div>
                 <button onClick={() => setIsAddingSale(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
                   <Plus size={24} className="rotate-45" />
                 </button>
               </div>
               
-                            <form onSubmit={handleAddSale} className="p-8 space-y-5">
+              <form onSubmit={handleAddSale} className="p-8 space-y-5">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 focus-within:text-blue-600 transition-colors">Product Type</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 focus-within:text-blue-600 transition-colors">Product / Allocation Type</label>
                     <select 
                       value={productType}
                       onChange={(e) => setProductType(e.target.value)}
-                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none border focus:ring-2 focus:ring-blue-500 font-sans text-sm"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-sans text-sm"
                     >
                       <option>Milk</option>
                       <option>Eggs</option>
@@ -434,7 +592,7 @@ export default function SalesTab() {
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
                       className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl font-mono text-sm outline-none focus:ring-2 focus:ring-blue-500" 
-                      placeholder="Units"
+                      placeholder="Units / Litres"
                     />
                   </div>
                   {!['Used Calf Milk', 'Milk (Staff)', 'Milk (Household)', 'Milk (Spillage/Wastage)'].includes(productType) && (
@@ -458,7 +616,7 @@ export default function SalesTab() {
                             <button
                               key={status}
                               type="button"
-                              onClick={() => setPaymentStatus(status)}
+                              onClick={() => setPaymentStatus(status as 'paid' | 'outstanding')}
                               className={`flex-1 py-3 rounded-xl border text-xs font-bold uppercase tracking-widest transition-all ${
                                 paymentStatus === status
                                   ? 'bg-blue-50 border-blue-600 text-blue-700 ring-2 ring-blue-50'

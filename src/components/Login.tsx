@@ -1,10 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { LogIn, Tractor, ShieldCheck, Hammer } from 'lucide-react';
+import { LogIn, Tractor, ShieldCheck, Hammer, KeyRound, User } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export default function Login() {
-  const { signIn, error } = useAuth();
+  const { signIn, signInWithUsernamePassword, error } = useAuth();
+  const [authMethod, setAuthMethod] = useState<'password' | 'google'>('password');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!username || !password) return;
+    setIsSubmitting(true);
+    await signInWithUsernamePassword(username, password);
+    setIsSubmitting(false);
+  };
 
   return (
     <div className="min-h-screen bg-[#f5f5f0] flex relative overflow-hidden font-sans">
@@ -33,18 +45,42 @@ export default function Login() {
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md space-y-12"
+          className="w-full max-w-md space-y-8"
         >
-          <div className="flex items-center gap-2 mb-12">
+          <div className="flex items-center gap-2 mb-8">
             <div className="p-3 bg-green-950 text-white rounded-2xl shadow-xl shadow-green-100">
                <Tractor size={32} />
             </div>
             <span className="text-2xl font-black italic font-serif tracking-tighter text-gray-900 uppercase">Shachaal Farm</span>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-2">
             <h1 className="text-4xl font-bold text-gray-900 tracking-tight leading-tight">Welcome to Command Center</h1>
-            <p className="text-gray-500 font-medium">Please sign in with your corporate Google account to access your dashboard.</p>
+            <p className="text-gray-500 font-medium">Please sign in with your account credentials to access your dashboard.</p>
+          </div>
+
+          {/* Auth Method Toggle */}
+          <div className="flex p-1 bg-gray-200/60 rounded-2xl">
+            <button
+              onClick={() => setAuthMethod('password')}
+              className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl transition-all ${
+                authMethod === 'password'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              Username & Password
+            </button>
+            <button
+              onClick={() => setAuthMethod('google')}
+              className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl transition-all ${
+                authMethod === 'google'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              Google Auth
+            </button>
           </div>
 
           <div className="space-y-4">
@@ -55,26 +91,71 @@ export default function Login() {
                 className="p-4 bg-red-50 border border-red-100 rounded-2xl text-sm text-red-600 font-medium flex items-center gap-3"
               >
                 <div className="p-1.5 bg-red-100 rounded-lg">
-                  < Hammer size={16} className="rotate-45" />
+                  <Hammer size={16} className="rotate-45" />
                 </div>
                 {error}
               </motion.div>
             )}
 
-            <button 
-              onClick={signIn}
-              className="w-full group flex items-center justify-center gap-3 px-8 py-5 bg-white border-2 border-gray-100 rounded-3xl shadow-xl shadow-gray-100 hover:border-green-600 hover:bg-green-50 transition-all font-bold text-gray-900 text-lg active:scale-[0.98]"
-            >
-              <LogIn size={24} className="text-green-600 group-hover:translate-x-1 transition-transform" />
-              Sign in with Google
-            </button>
-            
-            <p className="text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-4">
-              Tip: If sign-in fails, try opening the app in a new tab.
-            </p>
+            {authMethod === 'password' ? (
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Username or Email</label>
+                  <div className="relative">
+                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="e.g. john_doe or john@farm.com"
+                      className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 px-1">Password</label>
+                  <div className="relative">
+                    <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-12 pr-4 py-3.5 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full flex items-center justify-center gap-2 px-8 py-4 bg-green-700 text-white rounded-2xl shadow-xl shadow-green-200 hover:brightness-110 active:scale-[0.98] transition-all font-bold text-base"
+                >
+                  <LogIn size={20} />
+                  {isSubmitting ? 'Signing In...' : 'Sign In'}
+                </button>
+              </form>
+            ) : (
+              <div>
+                <button 
+                  onClick={signIn}
+                  className="w-full group flex items-center justify-center gap-3 px-8 py-5 bg-white border-2 border-gray-100 rounded-3xl shadow-xl shadow-gray-100 hover:border-green-600 hover:bg-green-50 transition-all font-bold text-gray-900 text-lg active:scale-[0.98]"
+                >
+                  <LogIn size={24} className="text-green-600 group-hover:translate-x-1 transition-transform" />
+                  Sign in with Google
+                </button>
+                
+                <p className="text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-4">
+                  Tip: If sign-in fails, try opening the app in a new tab.
+                </p>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-6 pt-12">
+          <div className="grid grid-cols-3 gap-6 pt-6">
             {[
               { icon: ShieldCheck, label: 'Secure' },
               { icon: Hammer, label: 'Durable' },
@@ -89,7 +170,7 @@ export default function Login() {
             ))}
           </div>
 
-          <p className="text-center text-xs text-gray-400 pt-12 font-medium uppercase tracking-widest">
+          <p className="text-center text-xs text-gray-400 pt-6 font-medium uppercase tracking-widest">
             &copy; 2026 Shachaal Farm Management System v2.4
           </p>
         </motion.div>
