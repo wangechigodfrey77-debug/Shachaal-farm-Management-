@@ -1,30 +1,22 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { LogIn, Tractor, ShieldCheck, Hammer, KeyRound, User, UserPlus, Mail, Shield } from 'lucide-react';
+import { LogIn, Tractor, ShieldCheck, Hammer, KeyRound, User } from 'lucide-react';
 import { motion } from 'motion/react';
-import { UserRole } from '../types';
 
 export default function Login() {
-  const { signIn, signInWithUsernamePassword, signUpWithUsernamePassword, error } = useAuth();
+  const { signIn, signInWithUsernamePassword, error } = useAuth();
   const [authMethod, setAuthMethod] = useState<'password' | 'google'>('password');
-  const [isSignUp, setIsSignUp] = useState(false);
 
   // Form Fields
-  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('Worker');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!username || !password) return;
     setIsSubmitting(true);
-    if (isSignUp) {
-      await signUpWithUsernamePassword(displayName, username, email, password, role);
-    } else {
-      await signInWithUsernamePassword(username, password);
-    }
+    await signInWithUsernamePassword(username, password);
     setIsSubmitting(false);
   };
 
@@ -66,12 +58,10 @@ export default function Login() {
 
           <div className="space-y-2">
             <h1 className="text-3xl font-bold text-gray-900 tracking-tight leading-tight">
-              {isSignUp ? 'Create Farm Account' : 'Welcome to Command Center'}
+              Welcome to Command Center
             </h1>
             <p className="text-gray-500 font-medium text-sm">
-              {isSignUp 
-                ? 'Register a new account to access farm management features.' 
-                : 'Please sign in with your account credentials to access your dashboard.'}
+              Please sign in with your authorized farm account credentials. Accounts are provisioned by System Admins and Management.
             </p>
           </div>
 
@@ -116,26 +106,9 @@ export default function Login() {
             )}
 
             {authMethod === 'password' ? (
-              <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
-                {isSignUp && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Full Name</label>
-                    <div className="relative">
-                      <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                      <input
-                        type="text"
-                        required
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g. John Doe"
-                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
-                      />
-                    </div>
-                  </div>
-                )}
-
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Username</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Username or Email</label>
                   <div className="relative">
                     <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                     <input
@@ -148,22 +121,6 @@ export default function Login() {
                     />
                   </div>
                 </div>
-
-                {isSignUp && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Email Address (Optional)</label>
-                    <div className="relative">
-                      <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="e.g. john@farm.com"
-                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans"
-                      />
-                    </div>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Password</label>
@@ -180,46 +137,14 @@ export default function Login() {
                   </div>
                 </div>
 
-                {isSignUp && (
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1 px-1">Account Role</label>
-                    <div className="relative">
-                      <Shield className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                      <select
-                        value={role}
-                        onChange={(e) => setRole(e.target.value as UserRole)}
-                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-green-600 font-sans appearance-none font-bold text-gray-800"
-                      >
-                        <option value="Worker">Worker</option>
-                        <option value="Farm Manager">Farm Manager</option>
-                        <option value="Executive">Executive</option>
-                        <option value="System Admin">System Admin</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className="w-full flex items-center justify-center gap-2 px-8 py-3.5 bg-green-700 text-white rounded-2xl shadow-xl shadow-green-200 hover:brightness-110 active:scale-[0.98] transition-all font-bold text-base mt-2"
                 >
-                  {isSignUp ? <UserPlus size={20} /> : <LogIn size={20} />}
-                  {isSubmitting 
-                    ? (isSignUp ? 'Creating Account...' : 'Signing In...') 
-                    : (isSignUp ? 'Create Account & Sign In' : 'Sign In')}
+                  <LogIn size={20} />
+                  {isSubmitting ? 'Signing In...' : 'Sign In'}
                 </button>
-
-                {/* Toggle Sign In vs Sign Up */}
-                <div className="text-center pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsSignUp(!isSignUp)}
-                    className="text-xs font-bold text-green-800 hover:text-green-950 underline underline-offset-4"
-                  >
-                    {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Create One"}
-                  </button>
-                </div>
               </form>
             ) : (
               <div>
