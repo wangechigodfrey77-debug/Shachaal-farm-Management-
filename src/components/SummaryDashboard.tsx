@@ -28,15 +28,15 @@ import {
   Download
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { collection, query, onSnapshot, getDocs } from 'firebase/firestore';
+import { doc, collection, query, onSnapshot, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Sale, LivestockEntry, PoultryEntry, Cow, CropCycle, UserProfile } from '../types';
+import { Sale, LivestockEntry, PoultryEntry, Cow, CropCycle, UserProfile, FarmSettings } from '../types';
 import { isAfter, subDays, isSameDay } from 'date-fns';
 import { exportToCSV, exportToPDF, exportCompleteLivestockReportToPDF } from '../lib/export';
 import DivisionSummary from './DivisionSummary';
 import CowList from './CowList';
 import CowDetail from './CowDetail';
-import FarmTrendsChart from './FarmTrendsChart';
+import CeoProductionDashboard from './CeoProductionDashboard';
 
 type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
@@ -48,6 +48,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
   const [cows, setCows] = useState<Cow[]>([]);
   const [crops, setCrops] = useState<CropCycle[]>([]);
   const [calfMilkRecords, setCalfMilkRecords] = useState<any[]>([]);
+  const [settings, setSettings] = useState<FarmSettings | null>(null);
   const [workerCount, setWorkerCount] = useState(0);
   const [activeView, setActiveView] = useState<'dashboard' | 'division' | 'cow'>('dashboard');
   const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
@@ -62,6 +63,12 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
         setSales(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Sale)));
       }, (error) => console.error('Snapshot error (dashboard):', error));
     }
+
+    const unsubSettings = onSnapshot(doc(db, 'settings', 'global'), (doc) => {
+      if (doc.exists()) {
+        setSettings(doc.data() as FarmSettings);
+      }
+    });
 
     const unsubLivestock = onSnapshot(collection(db, 'production_livestock'),  (snapshot) => {
       setLivestock(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LivestockEntry)));
@@ -89,7 +96,7 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
     };
     fetchWorkers();
 
-    return () => { unsubSales(); unsubLivestock(); unsubPoultry(); unsubCows(); unsubCrops(); unsubCalfMilk(); };
+    return () => { unsubSales(); unsubSettings(); unsubLivestock(); unsubPoultry(); unsubCows(); unsubCrops(); unsubCalfMilk(); };
   }, [user]);
 
   // Filtering Logic
@@ -228,10 +235,13 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
             </div>
           </div>
           
-          <div className="p-6 bg-white border border-gray-100 rounded-2xl shadow-sm">
-            <h3 className="text-lg font-bold text-gray-900 mb-6">Farm Trends</h3>
-            <FarmTrendsChart livestock={livestock} poultry={poultry} crops={crops} />
-          </div>
+          {/* CEO Executive Herd & Production Dashboard */}
+          <CeoProductionDashboard 
+            livestock={livestock} 
+            cows={cows} 
+            sales={sales} 
+            settings={settings} 
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <DivisionSummary division="Livestock" onSelect={() => { setSelectedDivision('Livestock'); setActiveView('division'); }} onDownload={() => downloadReport('Livestock')} />
