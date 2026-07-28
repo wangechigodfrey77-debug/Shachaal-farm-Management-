@@ -201,3 +201,16 @@ export interface CalfMilkConsumptionRecord {
   createdAt: string;
 }
 
+export interface CCTVCamera {
+  id: string;
+  name: string;
+  location: string;
+  streamUrl: string;
+  streamType: 'hls' | 'mjpeg' | 'embed' | 'mp4' | 'rtsp';
+  status: 'online' | 'offline' | 'connecting';
+  ipAddress?: string;
+  port?: number;
+  notes?: string;
+  createdAt?: string;
+}
+
