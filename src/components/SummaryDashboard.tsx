@@ -33,7 +33,6 @@ import { db } from '../firebase';
 import { Sale, LivestockEntry, PoultryEntry, Cow, CropCycle, UserProfile, FarmSettings } from '../types';
 import { isAfter, subDays, isSameDay } from 'date-fns';
 import { exportToCSV, exportToPDF, exportCompleteLivestockReportToPDF } from '../lib/export';
-import DivisionSummary from './DivisionSummary';
 import CowList from './CowList';
 import CowDetail from './CowDetail';
 import CeoProductionDashboard from './CeoProductionDashboard';
@@ -213,28 +212,6 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
 
       {activeView === 'dashboard' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">Today's Milk Yield</h3>
-                <p className="text-xl font-bold text-green-600 font-mono">{dailyMilk.toFixed(1)} L</p>
-              </div>
-              <button 
-                className="px-3 py-1 bg-green-50 text-green-600 text-xs font-bold rounded-lg hover:bg-green-100"
-                onClick={() => {
-                  setLogModal({ isOpen: true, tab: 'livestock' });
-                  setActiveTab('production');
-                }}
-              >
-                Log Milk
-              </button>
-            </div>
-            <div className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center justify-between">
-              <h3 className="text-sm font-bold text-gray-900">Today's Egg Yield</h3>
-              <p className="text-xl font-bold text-blue-600 font-mono">{dailyEggs} Eggs</p>
-            </div>
-          </div>
-          
           {/* CEO Executive Herd & Production Dashboard */}
           <CeoProductionDashboard 
             livestock={livestock} 
@@ -242,12 +219,6 @@ export default function SummaryDashboard({ setActiveTab, setLogModal }: { setAct
             sales={sales} 
             settings={settings} 
           />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <DivisionSummary division="Livestock" onSelect={() => { setSelectedDivision('Livestock'); setActiveView('division'); }} onDownload={() => downloadReport('Livestock')} />
-              <DivisionSummary division="Poultry" onSelect={() => { setSelectedDivision('Poultry'); setActiveView('division'); }} onDownload={() => downloadReport('Poultry')} />
-              <DivisionSummary division="Crops" onSelect={() => { setSelectedDivision('Crops'); setActiveView('division'); }} onDownload={() => downloadReport('Crop')} />
-          </div>
         </div>
       )}
 

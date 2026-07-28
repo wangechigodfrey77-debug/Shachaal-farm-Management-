@@ -226,6 +226,43 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
 
   return (
     <div className="space-y-6">
+      {/* Today's Production Yield Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-gray-900">Today's Milk Yield</h3>
+            <p className="text-xl font-bold text-green-600 font-mono">{dailyMilkProduced.toFixed(1)} L</p>
+          </div>
+          <button 
+            type="button"
+            className="px-3.5 py-1.5 bg-green-50 text-green-700 hover:bg-green-100 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
+            onClick={() => {
+              setActiveSubTab('livestock');
+              setIsLogging(true);
+            }}
+          >
+            <Plus size={14} /> Log Milk
+          </button>
+        </div>
+
+        <div className="p-4 bg-white border border-gray-100 rounded-2xl shadow-sm flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-gray-900">Today's Egg Yield</h3>
+            <p className="text-xl font-bold text-yellow-600 font-mono">{dailyEggsCollected} Eggs</p>
+          </div>
+          <button 
+            type="button"
+            className="px-3.5 py-1.5 bg-yellow-50 text-yellow-700 hover:bg-yellow-100 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
+            onClick={() => {
+              setActiveSubTab('poultry');
+              setIsLogging(true);
+            }}
+          >
+            <Plus size={14} /> Log Eggs
+          </button>
+        </div>
+      </div>
+
       <div className="flex border-b border-gray-200 gap-8">
         {[
           { id: 'crop', label: 'Crop Cultivation', icon: Sprout },
