@@ -12,7 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   LandPlot,
-  Coins
+  Coins,
+  Award
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { collection, addDoc, serverTimestamp, query, orderBy, limit, onSnapshot, doc, getDocs } from 'firebase/firestore';
@@ -21,12 +22,13 @@ import { OperationType, LivestockEntry, PoultryEntry, CropCycle, FarmSettings, C
 import { handleFirestoreError } from '../lib/firestoreUtils';
 import CowList from './CowList';
 import CowDetail from './CowDetail';
+import HeifersManager from './HeifersManager';
 
 import { isSameDay } from 'date-fns';
 
 export default function ProductionTab({ logModal, setLogModal }: { logModal: any, setLogModal: any }) {
   const { profile } = useAuth();
-  const [activeSubTab, setActiveSubTab] = useState<'crop' | 'livestock' | 'poultry'>('livestock');
+  const [activeSubTab, setActiveSubTab] = useState<'crop' | 'livestock' | 'poultry' | 'heifers'>('livestock');
   const [isLogging, setIsLogging] = useState(false);
   const [expandedCrop, setExpandedCrop] = useState<string | null>(null);
 
@@ -268,6 +270,7 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
           { id: 'crop', label: 'Crop Cultivation', icon: Sprout },
           { id: 'livestock', label: 'Livestock Unit', icon: Milk },
           { id: 'poultry', label: 'Poultry Unit', icon: Egg },
+          { id: 'heifers', label: 'Replacement Heifers', icon: Award },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -293,6 +296,12 @@ export default function ProductionTab({ logModal, setLogModal }: { logModal: any
             ) : (
               <CowDetail cow={selectedCow} onBack={() => setSelectedCow(null)} />
             )
+          )}
+
+          {activeSubTab === 'heifers' && (
+            <div className="lg:col-span-2 space-y-6">
+              <HeifersManager />
+            </div>
           )}
 
           {activeSubTab === 'poultry' && (

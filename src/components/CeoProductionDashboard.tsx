@@ -30,6 +30,7 @@ import { db } from '../firebase';
 import { Cow, LivestockEntry, Sale, FarmSettings, VetRecord, InseminationRecord, CowMilkRecord, CowFeedRecord, CalfRecord } from '../types';
 import { format, isSameMonth, subMonths, isSameDay, parseISO } from 'date-fns';
 import { exportToCSV, exportToPDF } from '../lib/export';
+import HeifersManager from './HeifersManager';
 
 interface Props {
   livestock: LivestockEntry[];
@@ -40,7 +41,7 @@ interface Props {
 
 export default function CeoProductionDashboard({ livestock, cows, sales, settings }: Props) {
   const { profile } = useAuth();
-  const [viewMode, setViewMode] = useState<'at-a-glance' | 'daily' | 'monthly'>('at-a-glance');
+  const [viewMode, setViewMode] = useState<'at-a-glance' | 'daily' | 'monthly' | 'heifers'>('at-a-glance');
   const [atAGlanceScope, setAtAGlanceScope] = useState<'daily' | 'monthly'>('monthly');
   const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [selectedMonth, setSelectedMonth] = useState<string>(format(new Date(), 'yyyy-MM'));
@@ -232,6 +233,16 @@ export default function CeoProductionDashboard({ livestock, cows, sales, setting
               }`}
             >
               <FileSpreadsheet size={14} /> Monthly View
+            </button>
+            <button
+              onClick={() => setViewMode('heifers')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                viewMode === 'heifers' 
+                  ? 'bg-white text-gray-900 shadow-sm' 
+                  : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              <Award size={14} /> Replacement Heifers
             </button>
           </div>
 
@@ -730,6 +741,11 @@ export default function CeoProductionDashboard({ livestock, cows, sales, setting
             </table>
           </div>
         </div>
+      )}
+
+      {/* REPLACEMENT HEIFERS VIEW MODE */}
+      {viewMode === 'heifers' && (
+        <HeifersManager />
       )}
     </div>
   );

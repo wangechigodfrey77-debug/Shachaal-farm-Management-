@@ -214,3 +214,25 @@ export interface CCTVCamera {
   createdAt?: string;
 }
 
+export interface HeiferMilestoneRecord {
+  id?: string;
+  calfId: string;
+  stageKey: string; // 'birth' | 'week2' | 'weaning' | 'month6' | 'month12' | 'month15'
+  actualWeight?: number;
+  actualDate?: string;
+  completed?: boolean;
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface HeiferHeatLog {
+  id: string;
+  calfId: string;
+  observedHeatDate: string;
+  signsShown: string;
+  inseminationDateSire: string;
+  pregCheckDateResult: string;
+  createdAt: string;
+}
+
+
